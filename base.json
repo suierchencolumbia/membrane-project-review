@@ -1,0 +1,60 @@
+{
+  "topics": [
+    {
+      "name": "电池隔膜",
+      "up": "聚烯烃树脂、成孔材料",
+      "mid": "拉伸、成孔与表面改性",
+      "down": "电芯厂与电池系统集成商",
+      "ask": "独立制样批次、孔隙率与纵横向拉伸如何对应？",
+      "query": "lithium battery separator porosity puncture strength",
+      "pages": []
+    },
+    {
+      "name": "光学保护膜",
+      "up": "基膜树脂、抗静电母粒、胶黏剂",
+      "mid": "共挤流延、涂布与分切",
+      "down": "偏光片厂、显示面板厂",
+      "ask": "同卷中部、边缘的剥离力是否都达标？贴合速度和老化条件是否相同？",
+      "query": "polarizer protective film peel adhesion pressure sensitive adhesive",
+      "pages": []
+    },
+    {
+      "name": "碳捕集膜",
+      "up": "多孔填料、聚合物",
+      "mid": "混合基质涂布和组件封装",
+      "down": "工业烟气处理企业",
+      "ask": "有无湿混气下的膜片数据？粉体吸附和成膜性能分开记录。",
+      "query": "mixed matrix membranes humid flue gas carbon capture",
+      "pages": []
+    },
+    {
+      "name": "提氦膜组件",
+      "up": "聚酰亚胺、灌封材料",
+      "mid": "中空纤维纺丝、灌封和检漏",
+      "down": "气体分离工程商和工业气体客户",
+      "ask": "组件泄漏、回收率和连续运行如何验证？",
+      "query": "polyimide hollow fiber membrane helium recovery",
+      "pages": []
+    },
+    {
+      "name": "电子特气过滤",
+      "up": "316L 金属粉末",
+      "mid": "烧结、洁净处理与检漏",
+      "down": "电子特气供应商、晶圆厂",
+      "ask": "颗粒截留与滤芯自身掉粒是否分别测过？",
+      "query": "sintered metal filters semiconductor particle filtration",
+      "pages": []
+    },
+    {
+      "name": "浆液过滤",
+      "up": "聚乙烯、聚丙烯",
+      "mid": "梯度烧结圆盘和滤壳装配",
+      "down": "锂电电极浆料与电芯生产线",
+      "ask": "真实浆液的压差和反洗恢复率如何？纯水数据单独看。",
+      "query": "porous polyethylene sintered filter slurry filtration",
+      "pages": []
+    }
+  ],
+  "files": {},
+  "evidence": []
+}

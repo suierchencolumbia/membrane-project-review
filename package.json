@@ -1,0 +1,12 @@
+{
+  "name": "membrane-project-review",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.cjs",
+    "test": "node --test cross.test.cjs"
+  }
+}
