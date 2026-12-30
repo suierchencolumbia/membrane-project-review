@@ -39,7 +39,10 @@ test('模型与凭据设置脱敏、切换供应商清理旧密钥',()=>{
 test('独立数据库检查项目权限、跟进、企业 Agent 与三方盲评',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'memtest-')),port=43000+Math.floor(Math.random()*15000)
  const srv=child.spawn(process.execPath,['--no-warnings',path.join(__dirname,'server.cjs')],{env:{...process.env,MJ_DIR:dir,MJ_PORT:port,MJ_ORIGIN:''},stdio:'ignore'})
- t.after(()=>{srv.kill();fs.rmSync(dir,{recursive:true,force:true})})
+ t.after(async()=>{
+  if(srv.exitCode===null&&srv.signalCode===null){const stopped=require('node:events').once(srv,'exit');srv.kill();await stopped}
+  fs.rmSync(dir,{recursive:true,force:true})
+ })
  const file=path.join(dir,'打开工作台.html')
  for(let i=0;i<100&&!fs.existsSync(file);i++)await new Promise(r=>setTimeout(r,50))
  const token=fs.readFileSync(file,'utf8').match(/#([a-f0-9]+)/)[1]

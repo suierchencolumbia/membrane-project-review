@@ -1,0 +1,37 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title":"膜材项目工作台 · 内部经理接口", "version":"1.0.0"},
+  "servers": [{"url":"/"}],
+  "security": [{"managerBearer":[]}],
+  "paths": {
+    "/api/v1/health": {"get":{"summary":"验证经理鉴权和工作台读取", "responses":{"200":{"description":"ok、total、workspace_revision、data_version"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/projects": {"get":{"summary":"组合筛选项目，按项目编号去重", "parameters":[{"$ref":"#/components/parameters/Id"},{"$ref":"#/components/parameters/Code"},{"$ref":"#/components/parameters/Credit"},{"$ref":"#/components/parameters/Org"},{"$ref":"#/components/parameters/Leader"},{"$ref":"#/components/parameters/Owner"},{"$ref":"#/components/parameters/Manager"},{"$ref":"#/components/parameters/Status"},{"$ref":"#/components/parameters/Stage"},{"$ref":"#/components/parameters/Track"},{"$ref":"#/components/parameters/Trl"},{"$ref":"#/components/parameters/Verified"},{"$ref":"#/components/parameters/Pool"},{"$ref":"#/components/parameters/Keyword"},{"$ref":"#/components/parameters/Refresh"},{"$ref":"#/components/parameters/Strict"}],"responses":{"200":{"description":"total、count、pool_count、board_count、baseline_date、items（统一项目字段）"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/todos": {"get":{"summary":"汇总待跟进事项（只读）", "description":"兼容项目列表筛选。汇总下一步、待协调、项目风险卡点、待核对草稿、未关闭疑点。项目级灯色不是待办优先级；暂无独立截止日期。", "parameters":[{"$ref":"#/components/parameters/Id"},{"$ref":"#/components/parameters/Manager"},{"$ref":"#/components/parameters/Owner"},{"$ref":"#/components/parameters/Status"},{"$ref":"#/components/parameters/Keyword"},{"name":"todo_type","in":"query","schema":{"type":"string","enum":["next_action","coordination","blocker","draft_review","unresolved_issue"]}},{"name":"todo_status","in":"query","schema":{"type":"string","enum":["pending_follow_up","pending_review"]}},{"name":"limit","in":"query","schema":{"type":"integer","minimum":1,"maximum":200,"default":50}},{"name":"offset","in":"query","schema":{"type":"integer","minimum":0,"default":0}}],"responses":{"200":{"description":"total、count、project_count、limit、offset、items；无命中返回空数组"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/project/info": {"get":{"summary":"唯一定位项目；兼容列表的全部筛选参数", "parameters":[{"$ref":"#/components/parameters/Id"},{"$ref":"#/components/parameters/Org"},{"$ref":"#/components/parameters/Keyword"}], "responses":{"200":{"description":"统一项目字段、basic、state_subset、数据版本与修订号"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/project/progress": {"get":{"summary":"唯一定位项目，查进度与重点关注；兼容列表的全部筛选参数", "parameters":[{"$ref":"#/components/parameters/Id"},{"$ref":"#/components/parameters/Org"},{"$ref":"#/components/parameters/Keyword"}],"responses":{"200":{"description":"统一项目字段、baseline_date、progress、focus、workspace_revision"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/project/minutes": {"post":{"summary":"提交沟通草稿；支持列表筛选参数、JSON 或 multipart", "requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string","maxLength":100000},"name":{"type":"string","maxLength":170},"dry_run":{"type":"boolean","default":false},"attachment":{"type":"object","required":["name","base64"],"properties":{"name":{"type":"string"},"base64":{"type":"string","format":"byte"}}}}}},"multipart/form-data":{"schema":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"},"name":{"type":"string"},"dry_run":{"type":"boolean"},"file":{"type":"string","format":"binary"}}}}}},"responses":{"200":{"description":"试跑，不写入"},"201":{"description":"已生成沟通草稿，含 draft_id、upload_id、project_id、status、governance"},"default":{"$ref":"#/components/responses/Error"}}}},
+    "/api/v1/minutes/confirm": {"post":{"summary":"经理人工审核后确认沟通草稿", "requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["id","approved","draft_id","revision","who","result"],"properties":{"id":{"type":"string"},"approved":{"type":"boolean","enum":[true]},"draft_id":{"type":"integer"},"revision":{"type":"integer"},"who":{"type":"string"},"result":{"type":"string"},"risk":{"type":"string"},"next":{"type":"string"}}}}}},"responses":{"200":{"description":"confirmed、project_id、draft_id、workspace_revision"},"default":{"$ref":"#/components/responses/Error"}}}}
+  },
+  "components": {
+    "securitySchemes":{"managerBearer":{"type":"http","scheme":"bearer","description":"使用工作台经理访问码；不接受 URL 查询参数传令牌"}},
+    "responses":{"Error":{"description":"400 参数错误；401 未登录；403 非经理；404 未匹配；409 多项目匹配或修订冲突；413 超限；415 错误媒体类型","content":{"application/json":{"schema":{"type":"object","required":["error"],"properties":{"error":{"type":"string"},"candidates":{"type":"array","items":{"type":"object"}}}}}}}},
+    "parameters": {
+      "Id":{"name":"id","in":"query","description":"项目编号、名称、简称或来源键模糊匹配","schema":{"type":"string"}},
+      "Code":{"name":"code","in":"query","description":"项目编码，不是社会信用代码","schema":{"type":"string"}},
+      "Credit":{"name":"credit_code","in":"query","description":"统一社会信用代码","schema":{"type":"string"}},
+      "Org":{"name":"org","in":"query","description":"经营主体名称字段模糊匹配","schema":{"type":"string"}},
+      "Leader":{"name":"leader","in":"query","description":"项目负责人","schema":{"type":"string"}},
+      "Owner":{"name":"owner","in":"query","description":"台账项目经理人，不回退到申报负责人","schema":{"type":"string"}},
+      "Manager":{"name":"project_manager","in":"query","description":"匹配项目经理或负责人；manager_strict=true 时只查经理","schema":{"type":"string"}},
+      "Status":{"name":"status","in":"query","description":"匹配进度状态、阶段、轨道或灯色","schema":{"type":"string"}},
+      "Stage":{"name":"stage","in":"query","description":"M1–M12 或业务阶段名称","schema":{"type":"string"}},
+      "Track":{"name":"track","in":"query","schema":{"type":"string","enum":["I","II"]}},
+      "Trl":{"name":"trl","in":"query","schema":{"type":"integer","minimum":1,"maximum":9}},
+      "Verified":{"name":"verified","in":"query","description":"是否经过资格复核","schema":{"type":"boolean"}},
+      "Pool":{"name":"pool","in":"query","description":"申报池、在库看板或两者","schema":{"type":"string","enum":["all","pool","board"]}},
+      "Keyword":{"name":"q","in":"query","description":"按编号、名称、简称、主体、负责人、状态、摘要等查询","schema":{"type":"string"}},
+      "Refresh":{"name":"refresh","in":"query","description":"兼容原型参数；本版每次直接读取数据库","schema":{"type":"boolean"}},
+      "Strict":{"name":"manager_strict","in":"query","description":"只匹配项目经理","schema":{"type":"boolean"}}
+    }
+  }
+}

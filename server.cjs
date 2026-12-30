@@ -102,6 +102,7 @@ function activity(){
 
 
 const ext=flow.inject({db,save,entries,managerState,projectData,check,value,one,settings:config,startData})
+const projectAPI=require('./project-api.cjs').create({managerState,startData,entries,ext})
 const verify=require('./verification.cjs').create({files,profiles,entries,save,ext,provider:qcc,projectData})
 let busy=false,last=0
 async function run(r,b,obj){
@@ -255,6 +256,10 @@ const server=http.createServer(async(req,res)=>{
   }
   const user=tokens.get(req.headers.authorization?.replace(/^Bearer /,''))
   check(user&&(Date.now()<ttl||online&&user.role==='经理'),'请从本次启动生成的工作台重新进入。',401)
+  if(url.startsWith('/api/v1/')||url.split('?')[0]==='/openapi.json'){
+   check(user.role==='经理')
+   return await projectAPI(req,json)
+  }
   const r=user.role,requested=req.headers['x-project']
   if(r!=='经理'&&requested)check(requested===user.pid)
   const pid=user.pid||requested||'',obj=projectData(pid)
@@ -325,7 +330,7 @@ const server=http.createServer(async(req,res)=>{
   for await(const chunk of req){size+=chunk.length;check(size<=10000000,'文件过大',413);buf.push(chunk)}
   const payload=JSON.parse(Buffer.concat(buf).toString())
   try{return json(await run(r,payload,projectData(pid)))}catch(e){if(!e.status&&['lookup','probe'].includes(payload.action))check(false,'外部服务暂不可用，请检查接口和网络。未形成核验结论。',502);throw e}
- }catch(e){json({error:e.status?e.message:'请求未完成，请核实文件与本机服务。'},e.status||400)}
+ }catch(e){json({error:e.status?e.message:'请求未完成，请核实文件与本机服务。',...e.apiDetails},e.status||(/^\/(api\/v1\/|openapi\.json)/.test(req.url)?500:400))}
 })
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'本机服务已运行，请打开角色入口。':'启动失败 '+e.message);process.exit(1)})
 server.listen(port,'127.0.0.1',()=>{

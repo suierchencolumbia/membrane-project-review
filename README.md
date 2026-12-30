@@ -50,6 +50,38 @@
 演示适合虚构材料。使用真实敏感数据前请先核实存储许可、账号管理、备份及访问控制。
 
 
+## 内部经理 REST 联调
+
+首次接入请从 [API 调用手册](API-GUIDE.md) 开始，包含 Postman 操作、字段字典、上传和确认示例、命令行与排错步骤。
+
+固定接口随 `node server.cjs` 一起启动，不需要单独启动适配服务。默认地址 `http://127.0.0.1:41873`。所有接口（含健康检查和 OpenAPI）使用 `Authorization: Bearer <工作台经理访问码>`，本机访问码从本次启动生成的入口取得，不能外传。终端或服务端可以直调；不开放跨站浏览器访问。跨机器使用需将本分支部署到经授权的 HTTPS 反向代理后再联调，不要将工作台端口直接暴露到公网。
+
+| 方法与路径 | 返回内容 |
+| --- | --- |
+| `GET /api/v1/health` | 可访问性、项目总数和工作区修订号 |
+| `GET /api/v1/projects` | `total` 为去重后的总数，`count` 为筛选命中数；`items` 含统一项目字段 |
+| `GET /api/v1/project/info` | `basic` 为业务字段，`state_subset` 含资料索引、报告状态和跟进草稿 |
+| `GET /api/v1/project/progress` | `progress` 为阶段、计划／实际／预计日期及报告状态；`focus` 为风险、协调与待办 |
+| `GET /api/v1/todos` | 跨项目汇总待跟进与待核对事项，复用列表筛选，可按待办类型和状态分页 |
+| `POST /api/v1/project/minutes` | 新草稿返回 `201` 和 `draft_id`；`dry_run: true` 仅校验、返回 `200` |
+| `POST /api/v1/minutes/confirm` | 经理人工核对后用 `id`、`draft_id`、`approved: true`、`who`、`result`、`revision` 确认，`revision` 取最新查询返回的 `workspace_revision` |
+| `GET /openapi.json` | 可导入联调工具，也可直接读取仓库的 `project-api.openapi.json` |
+
+列表、详情、进度及草稿共用筛选参数：`id`（编号／名称／简称）、`code`（项目编码）、`credit_code`（信用代码）、`org`（经营主体名称）、`leader`、`owner`、`project_manager`、`status`、`stage`、`track`、`trl`、`verified`、`pool`、`q`、`manager_strict`；`refresh` 为兼容参数，本版每次直接读库。多条件取交集。同编号同时存在于两池时显示一条，阶段以看板为准，主体等申报字段沿用候选池；`pool` 条件查该项目是否在指定池中。`owner` 只匹配真实经理字段，`project_manager` 可匹配经理或负责人。详情、进度及写入必须唯一，零匹配 `404`、多匹配 `409`。看板日期缺失且无卡点时显示灰灯。
+
+```bash
+curl --fail-with-body -G 'http://127.0.0.1:41873/api/v1/projects' \
+  -H "Authorization: Bearer $MJ_TOKEN" --data-urlencode 'q=川霁分离'
+
+curl --fail-with-body 'http://127.0.0.1:41873/api/v1/project/minutes' \
+  -H "Authorization: Bearer $MJ_TOKEN" -H 'Content-Type: application/json' \
+  --data '{"id":"MN-2026-104","text":"下周补交测试记录","dry_run":true}'
+```
+
+示例项目编号须替换为本机实际在库编号。附件可用 multipart 的 `file` 字段，或 JSON 的 `attachment: {"name":"会议记录.txt","base64":"..."}`，上限 25 MiB；文本及附件至少提供一项。仅上传 Word、PDF 或录音时保存原件供经理核对，不自动提取或转写。纪要草稿不会改项目阶段、日期、灯色或评分。
+
+待跟进示例：`GET /api/v1/todos?id=MN-2026-104&todo_status=pending_follow_up`。不传项目条件则汇总全库，也可按 `owner` 或 `project_manager` 筛选。`todo_type` 可选 `next_action`（下一步）、`coordination`（待协调）、`blocker`（项目风险或卡点）、`draft_review`（待核对草稿）、`unresolved_issue`（未关闭疑点）；`todo_status` 可选 `pending_follow_up`、`pending_review`。`limit` 默认 50、最大 200，`offset` 默认 0。已核对或退回草稿不再是待核对项，已登记处理的疑点不再返回。项目风险及下一步以台账现值为准；`project_manager` 是项目联系人，不代表每条事项的执行人，`due_date` 暂无独立来源，返回 `null`。
+
 ## 授权备份
 
 backup 目录存放加密归档分片，公开演示无需解密。解密密钥由资料持有人独立保管，未提交到 Git。授权使用者可在本机运行 `node restore-backup.cjs ../backup-restore /path/to/backup.key`，目标必须是仓库外的新目录。还原脚本先验证两个归档，再还原工作台并逐份校验索引原件。服务凭据、实时数据库、个人登录入口和可选语音模型不在备份中。请按资料使用范围保管恢复目录。

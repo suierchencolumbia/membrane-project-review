@@ -108,6 +108,18 @@ function inject({db,save,entries,managerState,projectData,check,value,one,settin
   }
   return {jsonrpc:'2.0',id,error:{code:-32601,message:'不支持此操作'}}
  }
- return {action,mcp}
+ function submitMinutes(pid,b,attachment,dryRun){
+  const text=value(b.text,100000),name=value(b.name,170)
+  if(dryRun){extract(text,'talk',pid);return {id:null,upload:null}}
+  if(!attachment)return {...draft(pid,{lane:'talk',text,name}),upload:null}
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   const upload=Number(db.prepare('insert into uploads(original) values(?)').run(attachment).lastInsertRowid)
+   const result=draft(pid,{lane:'talk',text,name,upload})
+   db.exec('COMMIT')
+   return {...result,upload}
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
+ return {action,mcp,submitMinutes}
 }
 module.exports={inject,list,extract}
