@@ -74,7 +74,7 @@ function summaryTab(p){
  const line=(k,name)=>f(k)?`<div class="factbox"><small>${name}</small><p>${e(f(k)[1])}</p>${evs(f(k)[2])}</div>`:''
  return row(h('项目摘要')+(p.fresh?`<button type="button" id="autoStatus" class="link" onclick="el('aiProgress').scrollIntoView({block:'start'})">${modelLabel(p)}</button>`:'')+push(link('查看全部要素 →','showProjectTab(0)')))+info(e(simpleSummary(p)))+crossNotice(p)+`<p><b>制备方法　</b>${e(f('工艺')?.[1]||'待核对')}</p><div class="duo">${line('实测','已测到什么')||line('实测候选','实测候选')}${line('目标','要达到什么')||line('目标候选','目标候选')}</div>`+
  (p.fresh?metricsView(p.measures,m=>evs(m.ref)):'')+`<h3>优先核对的证据</h3>`+why.map(([n,l,t,r])=>`<div class="rule">${chip(l,l==='否决'?'red':'gold')}　${small(n?names[n-1]:'单独核对')}<p>${e(t)}</p>${evs(r)}</div>`).join('')+
- `<div class="actions">${btn('查看完整尽调','showProjectTab(1)')}${btn('实验方案与设备','showProjectTab(2)')}${btn('用本机模型追问','caseAI()')}</div>`+fileBlock(p)+receivedProject(p)+(p.fresh?freshModel(p):'')
+ `<div class="actions">${btn('查看完整尽调','showProjectTab(1)')}${btn('实验方案与设备','showProjectTab(2)')}${btn('查看疑点与追问','caseAI()')}</div>`+fileBlock(p)+receivedProject(p)+(p.fresh?freshModel(p):'')
 }
 function fileBlock(p){
  return `<h3>申报原件　${p.docs.length+p.extras.length} 份</h3>`+p.docs.map(n=>`<button class="docitem" onclick="view(${n})"><i>${e(fname(n).split('.').at(-1).toUpperCase())}</i><b>${e(fname(n))}</b><span>打开 ↗</span></button>`).join('')+attachments(p)

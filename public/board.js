@@ -41,8 +41,8 @@ function board(){
  const kanban=`<div class="rail ${boardGroup>=0?'oneStage':''}">${stages.map((s,i)=>boardGroup>=0&&boardGroup!==i?'':`<div class="lane">${row(`<b>${s}</b>`+push(chip(arr.filter(p=>stage(p.m)===i).length)))}${arr.filter(p=>stage(p.m)===i).map(x=>`<article onclick="manage(${b.indexOf(x)})">${row(light(x)+push(small(lag(x))))}<h3>${e(x.name)}</h3>${small(e(x.job))}<hr>${e(due(x))}${sub('技术 · '+e(x.tech))}${sub('市场 · '+e(x.market))}</article>`).join('')||sub('本阶段暂无匹配项目')}</div>`).join('')}</div>`
 
  const empty=info(`${stageName()}中没有符合「${lights[filter]}」的项目。　`+(filter?link('查看本阶段全部','filter=0;render()'):link('查看全部阶段','stageFocus(-1)')))
- return `<div class="pagehead"><div>${title('验证看板')}${small('本机模拟台账　·　选择阶段后，可按灯色查看项目')}</div>`+
- row(btn('导入阶段报告','reportFile()')+btn('导出当前清单','boardPrint()')+prime('预览跟进提醒','reminders(true)'))+'</div>'+
+ return `<div class="pagehead"><div>${title('验证看板')}${small('项目台账　·　选择阶段后，可按灯色查看项目')}</div>`+
+ row(btn('导入报告与录音',"chooseProject('',12)")+btn('导出当前清单','boardPrint()')+prime('预览跟进提醒','reminders(true)'))+'</div>'+
  panel(row(h('业务阶段')+push(link('红黄绿灯和 M 编号怎么读？','lampInfo()')))+stageBand(true))+
  panel(`<div class="row boardline">${h(stageName())}${small('共 '+a.length+' 项')}${boardGroup>=0||filter?link('重置筛选','stageFocus(-1)'):''}${push(tabs(['跟进清单','按阶段看板'],boardStyle,i=>`boardStyle=${i};render()`))}</div>`+
  `<div class="row scopefilters">${stageFilters(a)}${push(small(`当前显示 ${arr.length} / ${a.length} 项`))}</div>`+
@@ -65,16 +65,16 @@ function manage(i){
  (p.reports||[]).map((v,j)=>btn('阅读 '+e(v.name),`readReport(${i},${j})`)).join('')+
  (reportId?`<details><summary>看试验结果、客户反馈与责任人 ${p.applied?'· 已更新台账':'· 待确认'}</summary>${stageAnalysis(reportId)}${link('阅读完整报告',`view(${reportId})`)} ${btn('核对并更新',`applyStage(${i},${reportId})`)}</details>`:'')+
  `<details><summary>跟进日志与阶段评审</summary>${historyList(p)}${history}</details><hr>`+
- `<div class="half">${select('m','业务进度 · 对应跟进表 E 列',Array.from({length:12},(_,j)=>[j+1,`${['受理','入港评估','立项评审'][j]||stages[stage(j+1)]} · M${j+1}`]),p.m)}${select('gate','这次技术检查什么',['无','M1','M2','M3','M4'].map(x=>[x,gateText(x)+(x==='无'?'':' · '+x)]),p.gate)}${input('owner','项目经理人',p.owner)}${select('flag','状态',['正常','待协调','卡点未解','拟中止'],p.flag)}${input('plan','计划完成日',p.plan,'date')}${input('forecast','预计完成日',p.forecast,'date','')}${input('real','实际完成日（未完成留空）',p.real,'date','')}${input('risk','风险与卡点',p.risk)}</div>`+
+ `<div class="half">${select('m','业务进度 · 当前阶段',Array.from({length:12},(_,j)=>[j+1,`${['受理','入港评估','立项评审'][j]||stages[stage(j+1)]} · M${j+1}`]),p.m)}${select('gate','这次技术检查什么',['无','M1','M2','M3','M4'].map(x=>[x,gateText(x)+(x==='无'?'':' · '+x)]),p.gate)}${input('owner','项目经理人',p.owner)}${select('flag','状态',['正常','待协调','卡点未解','拟中止'],p.flag)}${input('plan','计划完成日',p.plan,'date')}${input('forecast','预计完成日',p.forecast,'date','')}${input('real','实际完成日（未完成留空）',p.real,'date','')}${input('risk','风险与卡点',p.risk)}</div>`+
  small(p.derived?'当前日期由台账偏差反推，请核对。':'实际日优先于预计日。')+input('need','协调事项',p.need)+input('task','下一步 · 谁、何时、交什么',p.task)+
- `<div class="half">${['tech','market'].map((x,j)=>select(x,j?'市场报告':'技术报告',['待核对','未开始','编制中','阶段报告已收','待复测','待评审','已交付','已归档'],p[x])).join('')}${area('tr','技术结果与依据',p.tr,'')}${area('mr','市场验证与依据',p.mr,'')}</div>`+
+ info('技术与市场报告分别核对。保存本次跟进不会修改报告。')+btn('上传报告或沟通记录 →',`box.close();chooseProject('${p.id}',12)`)+
  area('log','本次跟进记录或技术评审依据'),v=>{
  if(!v.real&&!v.forecast)throw Error('请补录预计完成日或实际完成日')
- if((+v.m>p.m||v.gate!==p.gate)&&(['拟中止','卡点未解'].includes(v.flag)||v.tech==='待复测'))throw Error('请先解除卡点并完成必要复测，再变更技术检查或推进')
+ if((+v.m>p.m||v.gate!==p.gate)&&(['拟中止','卡点未解'].includes(v.flag)||p.tech==='待复测'))throw Error('请先解除卡点并完成必要复测，再变更技术检查或推进')
  if(+v.m>p.m&&+v.m>p.m+1)throw Error('请逐节点推进，保留每步记录')
  let {log,...next}=v; audit(p,`${v.owner} · 业务 M${p.m} → M${v.m}，技术检查项 ${p.gate} → ${v.gate} · ${log} · ${v.task}`)
  Object.assign(p,next,{m:+v.m,derived:false})
- },'保存跟进',true)
+ },'仅保存进度',true)
 }
 function preview(mode=0,k=0){
  if(!db.pool.length)return intake()

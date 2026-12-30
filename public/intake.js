@@ -14,7 +14,7 @@ function choose(cb,folder=false,accept='',multi=true){
 
 function intake(){
  modal('导入项目材料',`<p>选择申报书和随附的检测记录、回执。系统会先识别主体，再由你确认哪些文件归入同一个项目。</p><div class="actions">${prime('选择一个或多个文件','choose(importBatch)')}${btn('选择文件夹','choose(importBatch,true)')}</div>`+
- (staged.length?btn('继续核对 '+staged.length+' 份材料','batchResult([],[],true)'):'')+info('支持带文字的 PDF、Word、PPT、Excel、CSV、TXT 等。扫描件需先转成文字。文件仅在这台电脑上处理。')+
+ (staged.length?btn('继续核对 '+staged.length+' 份材料','batchResult([],[],true)'):'')+info('支持带文字的 PDF、Word、PPT、Excel、CSV、TXT 等。扫描件需先转成文字。建档后原件保存至当前工作台。外查需要单独授权。')+
  btn('载入演练项目','openDemo()'))
 }
 let staged=[]
@@ -53,18 +53,7 @@ function batchResult(ids,failed,fresh=false){
  modal('导入核对结果',info(e(db.batch))+tbl(['项目','已匹配 / 全档','状态'],items.map(({p,i,match})=>tr([link(p.id+' · '+p.short,`box.close();pick(${i})`),match.length+' / '+p.docs.length,match.length===p.docs.length?'齐备':'关联已有档案'])).join(''))+small('表中按提交文件统计，进入项目查看完整快照。')+(s.includes(3)?link('查看分项说明','view(3)'):'')+
  staged.map((x,i)=>`<div class="rule">${e(x.file.name)}　${link('作为主件建档',`newSource(${i})`)}</div>`).join('')+failed.map(x=>`<p>${e(x)}</p>`).join('')+`<div class="actions">${prime('进入初筛尽调','box.close();go(1)')}</div>`)
 }
-function reportFile(){choose(async ([f])=>{
- let id=-1
- if([108,109].includes(id))return applyStage(db.board.findIndex(x=>x.id.endsWith(id===108?'204':'206')),id)
- let s=await parseUpload(f),p=db.board.find(x=>s.includes(x.id))
- if(!p)throw Error('未找到在库编号，请检查阶段报告')
- const cuts=s.split('\n'),find=pat=>cuts.filter(t=>pat.test(t)).slice(0,6).join('\n')
- modal('核对阶段报告 · '+p.id,info('新报告按关键词定位候选段，请核对技术评审要求、指标与责任人后写入。')+`<details><summary>报告全文</summary><pre>${e(s)}</pre></details>`+area('tr','技术摘要',find(/技术验证|实测|中断|稳定性|未测/))+area('mr','市场摘要',find(/市场|客户|试用/))+input('task','下一步',p.task)+select('flag','状态',['正常','待协调','拟中止','卡点未解'],p.flag)+input('who','核对人'),async v=>{
- const upload=await storeOriginal(f);(p.reports??=[]).push({upload,name:f.name});p.tr=v.tr;p.mr=v.mr;p.task=v.task;p.flag=v.flag;p.tech=p.market='阶段报告已收';audit(p,`${v.who} 核对 ${f.name}`);filter=0
- },'写入台账')
-},false,'.docx,.pdf,.txt',false)}
-
-
+function reportFile(){chooseProject('',12)}
 
 async function openDemo(){
  if(!allowSwitch())return

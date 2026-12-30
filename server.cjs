@@ -2,9 +2,12 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),crypto=require('node:crypto'),{DatabaseSync}=require('node:sqlite')
 const {roles,dims,weights,score}=require('./score.cjs'),base=require('./base.json'),ai=require('./analysis.cjs')
-const port=+(process.env.MJ_PORT||41873),local=`127.0.0.1:${port}`,origin=`http://${local}`
+const port=+(process.env.MJ_PORT||41873),local=`127.0.0.1:${port}`,origin=process.env.MJ_ORIGIN||`http://${local}`
 const dir=process.env.MJ_DIR||path.join(os.homedir(),'Library','Application Support','MembraneReviewDemo')
 process.umask(0o077);fs.mkdirSync(dir,{recursive:true,mode:0o700})
+const online=!!process.env.MJ_ORIGIN
+const config=require('./connectors.cjs').settings(dir),flow=require('./progress.cjs')
+const qcc=require('./qcc.cjs').provider(dir)
 const dbPath=path.join(dir,'archive.sqlite')
 const {files,profiles,names,checks}=require("./catalog.cjs")
 const db=new DatabaseSync(path.join(dir,'archive.sqlite'))
@@ -13,6 +16,7 @@ db.exec('CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, revision I
 const managerState=()=>db.prepare('select revision,body from workspace where id=1').get()||{revision:0,body:null}
 
 const startData=new Function('files','profiles',fs.readFileSync(path.join(__dirname,'public','engine.js'),'utf8')+'\nreturn db')(files,profiles)
+
 const shared='@library'
 function projectData(id){
  if(!id)return null
@@ -31,7 +35,7 @@ function choices(obj,a){
  const {p,b}=obj
  const ids=[]
  for(const id of ids)if(![3,4,16].includes(id)&&files[id])list.push({key:'src:'+id,name:path.basename(files[id].path)})
- for(const doc of [...(p?.extras||[]),...(b?.reports||[])])if(doc.upload)list.push({key:'extra:'+doc.upload,name:doc.name})
+ for(const doc of [...(p?.extras||[]),...(b?.reports||p?.reports||[])])if(doc.upload)list.push({key:'extra:'+doc.upload,name:doc.name})
  for(const d of a.filter(t=>t.kind==='收件'))list.push({key:'doc:'+d.id,name:`${d.name} · 第 ${d.version} 版`})
  return list
 }
@@ -46,7 +50,10 @@ function currentRound(a,round){check(round&&openGate(a)?.id===round,'送评轮�
 function canRead(a,key){return approved(a).some(x=>x.key===key)}
 
 const badges={经理:'项目经理人',技术:'技术评审',产业:'产业评审',投资:'投资评审',申请:'项目申报方',资方:'合作资方'}
-let managerKey=crypto.randomBytes(32).toString('hex')
+const secretFile=path.join(dir,'manager.token')
+let managerKey=online&&fs.existsSync(secretFile)?fs.readFileSync(secretFile,'utf8').trim():crypto.randomBytes(32).toString('hex')
+if(!/^[a-f0-9]{64}$/.test(managerKey))throw Error('无效的登录配置')
+if(online&&!fs.existsSync(secretFile))fs.writeFileSync(secretFile,managerKey,{mode:0o600,flag:'wx'})
 const tokens=new Map([[managerKey,{role:'经理'}]])
 const issued=new Map()
 function invite(role,pid,round){
@@ -75,9 +82,9 @@ function state(role,obj){
  const common={...head,items:approved(a),gate:!!gate,round:gate?.id,mode,track,dims:dims[track]||[],weights:weights[track]||[],reason:gate?.reason,briefs:gate?of('送评').filter(x=>x.round===gate.id):[]}
  if(roles.includes(role))return {...common,own:votes.find(x=>x.owner===role)}
  const ballots=mode==='score'?votes.map(x=>x.ballot):[]
- return {...common,topics:base.topics,evidence:[],files:{},eligible:reviewable(obj),canSync:reviewable(obj)&&gate?.track===obj?.p?.track&&gate?.epoch===(obj?.p?.reviewEpoch||0),available:choices(obj,a),orgs:ai.publicOrgs,count,submitted:votes.map(x=>x.owner),ballots:count===3?ballots:[],checks:of('核验'),result:gate&&mode==='score'?score(track,ballots):null,docs,requests:of('补件通知'),notes:entries(shared),reviews:of('季报'),stages:of('阶段'),briefs:of('送评').filter(x=>x.round===gate?.id),shares:of('发放').map(x=>({...x,active:activeShare(x,a)})),memo:of('分析').slice(0,12),log:a.slice(0,100).map(({owner,created,kind,id})=>({owner,created,kind,id})),
+ return {...common,verification:verify.status(obj,a),online,qcc:qcc.status(),config:config.status(),...flow.list(a),topics:base.topics,evidence:[],files:{},eligible:reviewable(obj),canSync:reviewable(obj)&&gate?.track===obj?.p?.track&&gate?.epoch===(obj?.p?.reviewEpoch||0),available:choices(obj,a),orgs:ai.publicOrgs,count,submitted:votes.map(x=>x.owner),ballots:count===3?ballots:[],checks:of('核验'),result:gate&&mode==='score'?score(track,ballots):null,docs,requests:of('补件通知'),notes:entries(shared),reviews:of('季报'),stages:of('阶段'),briefs:of('送评').filter(x=>x.round===gate?.id),shares:of('发放').map(x=>({...x,active:activeShare(x,a)})),memo:of('分析').slice(0,12),log:a.slice(0,100).map(({owner,created,kind,id})=>({owner,created,kind,id})),
  opinions:mode==='consult'?votes.map(x=>({role:x.owner,note:x.note})):[],
- history:of('开评').slice(1).map(r=>({id:r.id,created:r.created,mode:r.mode,reason:r.reason,items:r.items,returned:of('投票').filter(v=>v.round===r.id).map(v=>v.owner)}))}
+ history:of('开评').slice(1).map(r=>({id:r.id,created:r.created,mode:r.mode,reason:r.reason,items:r.items,ballots:of('投票').filter(x=>x.round===r.id&&x.ballot).length===3?of('投票').filter(x=>x.round===r.id).map(x=>x.ballot):[],returned:of('投票').filter(v=>v.round===r.id).map(v=>v.owner)}))}
 }
 
 
@@ -94,10 +101,12 @@ function activity(){
 }
 
 
+const ext=flow.inject({db,save,entries,managerState,projectData,check,value,one,settings:config,startData})
+const verify=require('./verification.cjs').create({files,profiles,entries,save,ext,provider:qcc,projectData})
 let busy=false,last=0
 async function run(r,b,obj){
  const pid=obj?.id,a=entries(pid),manager=r==='经理',kind=b.action
- if(!['public','note'].includes(kind))check(obj,'请先选择一个项目',400)
+ if(!['public','note','configure','probe','qccSet','qccProbe','qccList'].includes(kind))check(obj,'请先选择一个项目',400)
  const record=(k,v,blob)=>save(k==='知识'?shared:pid,k,r,v,blob)
  const findDoc=id=>a.find(x=>x.id===id&&x.kind==='收件')
  if(kind==='upload'){
@@ -121,13 +130,44 @@ async function run(r,b,obj){
    check(reviewable(obj)&&g.track===obj.p.track&&g.epoch===(obj.p.reviewEpoch||0),'资格或轮次已变动，请联系项目经理重新送评。',409)
    const ds=dims[g.track]
    check(Array.isArray(b.vals)&&b.vals.length===ds.length,'请完成全部评分',400)
-   const ballot={项目编号:pid,评审角色:r,评审代号:'本机演示-'+r,单项分:Object.fromEntries(ds.map((k,i)=>[k,b.vals[i]])),意见:value(b.note,800)}
+   const rationale=Object.fromEntries(ds.map((d,i)=>{
+    const cited=g.items.find(t=>t.key===b['ref'+i])
+    check(cited||b['ref'+i]==='brief','请选择本轮获授权的材料或送评说明',400)
+    const reason=value(b['why'+i],450),location=value(b['loc'+i],130)
+    check(reason.length>=6&&location.length>=2,'请写明引用位置及给分原因',400)
+    return [d,{来源:cited?.name||'送评说明及缺证记录',位置:location,理由:reason}]
+   }))
+   const ballot={项目编号:pid,评审角色:r,逐项依据:rationale,评审代号:'独立评审-'+r,单项分:Object.fromEntries(ds.map((k,i)=>[k,b.vals[i]])),意见:value(b.note,800)}
    try{score(g.track,[ballot])}catch(e){check(false,e.message,400)}
    record('投票',{round:g.id,ballot})
   }
  }else{
   check(manager)
   switch(kind){
+  case 'verifyFill':case 'verifyRun':case 'verifyReview':return verify.run(obj,b)
+  case 'qccSet':return qcc.set(b)
+  case 'qccProbe':return qcc.refresh()
+  case 'qccList':return {tools:qcc.list(b.module)}
+  case 'qccQuery':{
+   check(!verify.isBlocked(obj),'赛事样例与演练项目只使用离线资料。')
+   check(!Object.values(b.args||{}).some(v=>verify.restricted.has(require('./verification.cjs').norm(v))),'样例资料不可外查。')
+   const subject=verify.status(obj,a)
+   if(b.authorize==='one-manual-query'&&b.approved===true&&obj.p&&b.module==='company'&&b.tool==='get_company_registration_info'&&Object.keys(b.args||{}).length===1&&b.args?.searchKey===subject.search){
+    return verify.run(obj,{action:'verifyRun',modules:['company'],version:subject.version,current:subject.current,search:subject.search,authorize:'verify:company',approved:true,requestId:crypto.randomUUID()})
+   }
+   const data=await qcc.query(b)
+   return {id:record('外部核查',data)}
+  }
+  case 'configure':return config.write(b)
+  case 'probe':{
+   const c=config.status()
+   if(c.remote) {
+    check(b.consent===true,'请确认发送测试请求')
+    await config.ask([{role:'user',content:'请用 JSON 回复 {"ok":true}'}],{},c.provider+'/'+c.model)
+   }else check(await config.available(),'无法找到本机模型，请检查端口和模型名',503)
+   return {ok:true}
+  }
+  case 'draft':case 'discard':case 'accept':case 'resolve':case 'agentGrant':case 'lookup':case 'evidence':return ext.action(obj,b)
   case 'gate':{
    check(b.checked===true,'请先核对项目和材料',400)
    check(openGate(a)?.id===b.round,'送评轮次已改变，请先刷新。',409)
@@ -169,9 +209,9 @@ async function run(r,b,obj){
    const d=b.doc?findDoc(b.doc):b.snippet?{name:value(b.topicName,160),type:'申报材料',text:value(b.snippet,125000)}:null
    if(b.doc||b.snippet)check(d,'未找到材料',404)
    else {check(false,'请选择本项目材料',400);one(b.mode,['tech','money','sales','finance'])}
-   check(await ai.available(),'本机模型未启动，请用启动脚本重新运行',503)
+   check(await config.available(),'本机模型未启动，请用启动脚本重新运行',503)
    try{busy=true
-    const data=await ai.analyse(b.mode,d?{...d,kind:d.type}:null,entries(shared))
+    const data=await ai.analyse(b.mode,d?{...d,kind:d.type}:null,entries(shared),config,b.consent)
     const id=record('分析',{data,doc:d?.id||null,title:d?.name||''})
     return {id}
    }catch(e){check(false,'本轮分析未完成，请检查模型或缩短材料。'+e.message.slice(0,90),502)}finally{busy=false}
@@ -184,9 +224,9 @@ async function run(r,b,obj){
 
 
 const root=path.join(__dirname,'public')
-const assets=['icon.svg','index.html','layout.css','projects.css','projects.js','suite.css','view.js','home.js','board.js','engine.js','intake.js','ui.js','review.js','desk.js','style.css','work.js','importer.js','cross.js','fresh.js','polish.css','lib/jszip.min.js','lib/pdf.js','lib/pdf.worker.js']
+const assets=['records.css','verification.js','verification.css','voice-license.txt','extensions.js','extensions.css','voice/worker.js','voice/vosk.js','voice/cn-model.tar.gz','icon.svg','index.html','layout.css','projects.css','projects.js','suite.css','view.js','home.js','board.js','engine.js','intake.js','ui.js','review.js','desk.js','style.css','work.js','importer.js','cross.js','fresh.js','polish.css','lib/jszip.min.js','lib/pdf.js','lib/pdf.worker.js']
 const server=http.createServer(async(req,res)=>{
- res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; form-action 'none'")
+ res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; form-action 'none'")
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cache-Control','no-store')
@@ -195,12 +235,26 @@ const server=http.createServer(async(req,res)=>{
   check(req.headers.host===local&&(!req.headers.origin||req.headers.origin===origin))
   const url=req.url,asset=url==='/'?'index.html':url.slice(1)
   if(req.method==='GET'&&assets.includes(asset)){
+   if(asset.startsWith('voice/')){
+    if(asset==='voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self' blob: data:")
+    const fp=path.join(root,asset);check(fs.existsSync(fp),'此版本未安装离线语音包',404)
+    res.writeHead(200,{'Content-Type':asset.endsWith('.js')?'text/javascript':'application/octet-stream','Cache-Control':'private, max-age=86400','Content-Length':fs.statSync(fp).size})
+    return fs.createReadStream(fp).pipe(res)
+   }
    const body=fs.readFileSync(path.join(root,asset))
-   res.writeHead(200,{'Content-Type':{'.svg':'image/svg+xml','.png':'image/png','.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css'}[path.extname(asset)]});res.end(body);return
+   res.writeHead(200,{'Content-Type':{'.svg':'image/svg+xml','.png':'image/png','.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.txt':'text/plain; charset=utf-8','.css':'text/css'}[path.extname(asset)]});res.end(body);return
   }
   if(url==='/favicon.ico'){res.writeHead(204);res.end();return}
+  if(/^\/mcp\/[a-zA-Z0-9_-]{1,80}$/.test(url)){
+   check(req.method==='POST','仅支持 Streamable HTTP POST',405)
+   let chunk=[],size=0
+   for await(const c of req){size+=c.length;check(size<=32768,'请求过大',413);chunk.push(c)}
+   const result=await ext.mcp(url.split('/')[2],req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]||'',JSON.parse(Buffer.concat(chunk).toString()))
+   if(!result){res.writeHead(202);return res.end()}
+   return json(result)
+  }
   const user=tokens.get(req.headers.authorization?.replace(/^Bearer /,''))
-  check(user&&Date.now()<ttl,'请从本次启动生成的工作台重新进入。',401)
+  check(user&&(Date.now()<ttl||online&&user.role==='经理'),'请从本次启动生成的工作台重新进入。',401)
   const r=user.role,requested=req.headers['x-project']
   if(r!=='经理'&&requested)check(requested===user.pid)
   const pid=user.pid||requested||'',obj=projectData(pid)
@@ -212,6 +266,7 @@ const server=http.createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'application/octet-stream'})
    return res.end(fs.readFileSync(path.join(__dirname,'交叉核查演练','来件',name)))
   }
+  if(url==='/verification'&&req.method==='GET'){check(r==='经理'&&obj);return json(verify.status(obj,a))}
   if(url==='/activity'&&req.method==='GET'){check(r==='经理');return json(activity())}
   if(url==='/catalog'&&req.method==='GET'){
    if(r==='经理')return json({files,profiles,names,checks,managerState:managerState()})
@@ -259,7 +314,7 @@ const server=http.createServer(async(req,res)=>{
    return fs.createReadStream(fp).pipe(res)
   }
 
-  if(req.method==='GET'&&url==='/state')return json({...state(r,obj),model:r==='经理'&&await ai.available()})
+  if(req.method==='GET'&&url==='/state')return json({...state(r,obj),model:r==='经理'&&await config.available()})
   if(req.method==='GET'&&/^\/file\/[0-9]+$/.test(url)){
    const row=db.prepare("select info,owner,original from entries where kind='收件' and project=? and id=?").get(pid,Number(url.split('/')[2]))
    check(row&&(r==='经理'||r==='申请'&&row.owner==='申请'||roles.includes(r)&&canRead(a,'doc:'+url.split('/')[2])))
@@ -269,7 +324,7 @@ const server=http.createServer(async(req,res)=>{
   let buf=[],size=0
   for await(const chunk of req){size+=chunk.length;check(size<=10000000,'文件过大',413);buf.push(chunk)}
   const payload=JSON.parse(Buffer.concat(buf).toString())
-  return json(await run(r,payload,projectData(pid)))
+  try{return json(await run(r,payload,projectData(pid)))}catch(e){if(!e.status&&['lookup','probe'].includes(payload.action))check(false,'外部服务暂不可用，请检查接口和网络。未形成核验结论。',502);throw e}
  }catch(e){json({error:e.status?e.message:'请求未完成，请核实文件与本机服务。'},e.status||400)}
 })
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'本机服务已运行，请打开角色入口。':'启动失败 '+e.message);process.exit(1)})
@@ -284,7 +339,7 @@ server.listen(port,'127.0.0.1',()=>{
  writeEntry()
  setInterval(()=>{
  tokens.clear();issued.clear()
- managerKey=crypto.randomBytes(32).toString('hex')
+ if(!online)managerKey=crypto.randomBytes(32).toString('hex')
  tokens.set(managerKey,{role:'经理'});ttl=Date.now()+12*3600000
  writeEntry()
  },12*3600000).unref()

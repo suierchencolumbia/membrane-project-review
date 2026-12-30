@@ -17,8 +17,8 @@ function previewLine(id,i){
 function identity(rows){
  const t=rows.map(x=>x[1]).join('\n').replace(/[｜|]/g,'：')
  const find=r=>t.match(r)?.[1]?.trim()||''
- const org=find(/(?:申报主体|申请单位|申报单位|申报企业|企业名称|单位全称|公司名称|团队名称)[ \t：:]+([^：:\n，；]{2,60})/)||find(/([\u4e00-\u9fff（）]{3,40}有限公司)/)
- const code=find(/(?:统一社会信用代码|信用代码|团队代号|统一信用代码|团队编号)[ ：:\t]*([A-Za-z0-9_\-]{3,40})/)||find(/\b(9[0-9A-Z]{17})\b/)
+ const org=find(/(?:申报主体|申请单位|申报单位|申报企业|企业名称|单位全称|公司名称|项目公司|申报公司|公司全称)[ \t：:]*\n?[ \t]*([^：:\n，；]{2,70}?(?:有限公司|有限责任公司|合伙企业[（(][^）)]+[）)]))/)||find(/(?:申报主体|申请单位|申报单位|申报企业|企业名称|单位全称|公司名称|团队名称)[ \t：:]+([^：:\n，；]{2,60})/)||find(/([\u4e00-\u9fff（）]{3,40}有限公司)/)
+ const code=find(/(?:统一社会信用代码|统一信用代码|社会信用代码|信用代码)[ ：:\t]*\n?\s*([a-zA-Z0-9]{18})(?![a-zA-Z0-9])/i)||find(/(?:统一社会信用代码|信用代码|团队代号|统一信用代码|团队编号)[ ：:\t]*([A-Za-z0-9_\-]{3,40})/)||find(/\b(9[0-9A-Z]{17})\b/)
  const name=find(/(?:项目全称|项目名称|申报项目|课题名称)[ ：:\t]+([^：:\n，；]{2,96})/)
  const lead=find(/(?:项目负责人|负责人|团队带头人|法定代表人|项目经理)[ ：:\t]+([^\s，：:、；]{2,28})/)
  const trl=find(/(?:TRL|技术成熟度|技术就绪度)[ :：\t\-为第]*(?:TRL[ \-]*)?([1-9])\b/i)
@@ -124,6 +124,9 @@ function statusFor(x){const id=identity(x.rows);return {...id,weight:[id.org,id.
 function newSource(i){
  const a=staged[i],d=statusFor(a)
  const old=db.pool.findIndex(p=>p.code&&p.code===d.code||p.org===d.org)
+ const related=staged.map(statusFor).filter(x=>x.org&&x.org===d.org&&/^[A-Z0-9]{18}$/.test(x.code))
+ const candidates=[...new Set(related.map(x=>x.code))]
+ if(!d.code&&candidates.length===1)d.code=candidates[0]
  const suggested=d.name||a.file.name.replace(/\.[^.]+$/,'')
  const declaredFiles=staged.map(statusFor)
  const inputs=staged.map((z,j)=>{
@@ -136,7 +139,8 @@ function newSource(i){
  detailsForFile(a)+`<h3>已有项目补件</h3>`+select('target','仅将主件作为既有项目的补件',[['-1','选择已有项目'],...db.pool.map((x,j)=>[j,x.id.slice(-3)+'　'+x.short])],old)+btn('转到补件复核',`existingExtra(${i})`)+`</div><div><h3>申报信息</h3>`+
  input('name','项目名称',suggested)+input('org','申报单位或团队',d.org)+input('code','信用代码或团队代号（可后补）',d.code,'text','')+input('lead','项目负责人（可后补）',d.lead,'text','')+
  select('trl','申报技术成熟度',[['0','未识别，暂不分轨'],...[1,2,3,4,5,6,7,8,9].map(n=>[n,'TRL '+n+(n===2||n===3?' · 早期验证':n===4||n===5?' · 中试放大':' · 需复核范围')])],d.trl||0)+input('who','受理人','项目经理人')+
- `<label class="filetick"><input type="checkbox" name="local" ${suiteAPI.state.model?'checked':'disabled'}><span>同时用本机模型生成复核问题${sub(suiteAPI.state.model?'后台运行，先看自动摘要和原表对照。':'模型未连接，仍会生成摘要和规则核查。')}</span></label></div></div><div id="intakeStatus"></div>`,
+ `<div class="verify-tip"><b>建档后可核对企业主体</b><br>请核实法定全称和 18 位信用代码。系统将准备检索条件，需单独确认才会发送。<br>${candidates.length>1?'同名附件有多组信用代码，请先拆分核实。':''}<label class="filetick"><input type="checkbox" name="openVerification" checked><span>建档后先看企业核查，再看项目摘要</span></label></div>`+
+ `<label class="filetick"><input type="checkbox" name="local" ${suiteAPI.state.config?.remote?'disabled':suiteAPI.state.model?'checked':'disabled'}><span>同时用本机模型生成复核问题（云模型需在材料分析中手动运行）${sub(suiteAPI.state.model?'后台运行，先看自动摘要和原表对照。':'模型未连接，仍会生成摘要和规则核查。')}</span></label></div></div><div id="intakeStatus"></div>`,
  async(v,f)=>{
  const chosen=[i,...new FormData(f).getAll('partfile').map(Number).filter(j=>j!==i)]
  const incoming=chosen.map(j=>staged[j])
@@ -162,6 +166,7 @@ function newSource(i){
  db.nextNo=n+1;db.pool.push(p);scopeId=p.id;current=db.pool.length-1;part=6;screen=5
  db.batch=`最近受理 ${p.id} · ${p.name}，已归入 ${p.extras.length} 份原件。`
  staged=staged.filter(z=>!incoming.includes(z))
+ if(v.openVerification)setTimeout(()=>{if(scopeId===p.id&&screen===5)toolPage(8)},0)
  if(v.local){p.modelPending=true;setTimeout(()=>autoCheck(p),40)}
  scrollTo(0,0)
  }finally{submit.disabled=false}
@@ -199,10 +204,10 @@ async function autoCheck(p){
  }
 }
 function modelLabel(p){
- return p.modelPending?'本机正在复核…':p.ai?.data?.items?.length?'查看本机追问 · '+p.ai.data.items.length+' 条 ↓':p.modelError?'本机复核未完成 ↓':'本机分析 ↓'
+ return p.modelPending?'本机正在复核…':p.ai?.data?.items?.length?'查看本机追问 · '+p.ai.data.items.length+' 条 ↓':p.modelError?'本机复核未完成 ↓':'材料分析 ↓'
 }
 function freshModel(p){
- return `<div id="aiProgress"><h3>本机模型复核</h3>`+(p.ai?suiteAPI.analysisCard(p.ai):sub(p.modelPending?'正在后台分析，先核对上方指标。':p.modelError?'未完成 · '+e(p.modelError):'可在「本机分析」中追加核查。'))+(p.modelPending?'':btn('按方向继续追问','caseAI()'))+'</div>'
+ return `<div id="aiProgress"><h3>本机模型复核</h3>`+(p.ai?suiteAPI.analysisCard(p.ai):sub(p.modelPending?'正在后台分析，先核对上方指标。':p.modelError?'未完成 · '+e(p.modelError):'可在「材料分析」中追加核查。'))+(p.modelPending?'':btn('按方向继续追问','caseAI()'))+'</div>'
 }
 function localPanel(){return info('公开版不含企业底档。请另行核对主体、专利和资金凭证。')}
 function equipmentPanel(p){

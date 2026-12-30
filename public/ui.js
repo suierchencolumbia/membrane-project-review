@@ -44,6 +44,7 @@ function render(){
  if(screen===13){app.innerHTML=library();return}
  if(screen===5&&!selectedPool()){app.innerHTML=boardDetail();return}
  app.innerHTML=[home,inbox,board,projectLibrary,lab,detail][screen]()
+ if(screen===5&&selectedPool())verifyUI.loadSummary(selectedPool())
 }
 function pick(i,t=6){
  if(!allowSwitch())return
@@ -76,7 +77,7 @@ function detail(){
  ,()=>crossPage(p)][part]()
  let idRef=p.key?btn('收件簿 ↗',`view(4,${Object.keys(files[4].rows).indexOf(p.key)})`,'link'):''
  return row(link('← 初筛尽调','go(1)')+push(btn('‹ 上一项',`pick(${(i+db.pool.length-1)%db.pool.length})`)+btn('下一项 ›',`pick(${(i+1)%db.pool.length})`)+btn('导出摘要','printDigest(current)')+prime('导出评估单',`report(${i})`)))+
- `<div class="casehead">${small(e(p.org)+'　·　'+e(p.code)+'　·　'+e(p.time)+'　'+idRef)}</div>`+menu+
+ `<div class="casehead">${small(e(p.org)+'　·　'+e(p.code)+'　·　'+e(p.time)+'　'+idRef)}</div>`+verifyUI.summary(p)+menu+
  `<div class="grid">${panel(main)}<div class="side">${panel(row(`<span class="round">${p.track}</span>`+h(p.track==='待核'?'待核实':p.track==='I'?'早期验证':'中试放大')+small(p.trl?'建议成熟度 '+p.trl:'材料未说明成熟度'))+`<h3>自报成熟度 ${e(p.self)}</h3><p>${e(p.why)}</p>`+info(situation(p))+
  (p.final?finalBlock(p):prime(!p.verified?'复核资格 →':qualify(p)==='待补充'?'接收补件 →':'进入评审与确认 →',!p.verified?'gateForm()':qualify(p)==='待补充'?'supplement()':'showProjectTab(4)')))}
  ${panel(h(p.final?'已确认的后续安排':'建议下一步')+`<p>${e(p.final?.task||p.task)}</p><hr>`+small('团队 · '+e(p.lead))+'<br>'+small('服务与投资分开决策，不自动配置资金。')+`<div class="actions">${btn('项目方预览',`preview(1,${i})`)}${btn('追加材料','supplement()')}</div>${row(btn('设备与底档','go(3)')+btn('三方评审','toolPage(3)')+link('合同与补件','toolPage(2)'))}`)}</div></div>`
@@ -115,4 +116,4 @@ function statusNote(p){
  if(grade(p)==='待评')return `已收到 ${p.votes.length} / 3 票`
  return grade(p)==='待复议'?'分歧较大，暂停定级':'请负责人确认'
 }
-function workbenchGuide(){modal('工作台使用说明',info('先导入同一项目的多份原件，再核对分组。进入跨材料核查，查看收入、产能、融资和回执的原始依据。')+'<p>体验完整流程可在工作总览点击「载入演练项目」。三方仅能使用本机入口，工作台用于模拟评审。</p>')}
+function workbenchGuide(){modal('工作台使用说明',info('先导入同一项目的多份原件，再核对分组。进入跨材料核查，查看收入、产能、融资和回执的原始依据。')+'<p>体验完整流程可在工作总览点击「载入演练项目」。在「跟进与报告」分项提交技术或市场报告，确认前不写入进度。「外部核查」只查免费来源。使用「三方评审」时，分别发送本项目、本轮对应的角色链接。经理人入口请勿转发。</p>')}

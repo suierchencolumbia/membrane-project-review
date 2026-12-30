@@ -43,7 +43,7 @@ function detailScore(t,vs){
  let r=score(t,vs)
  if(!r.totals)return info(`已收 ${r.count} / 3 票　·　待评。齐票前不披露个人分。`)
  return info(`${chip(r.result,r.result==='待复议'?'red':'')}　综合 <b>${val(r.avg)}</b>　极差 ${val(r.range)}　技术 ${val(r.base[0])}　市场 ${val(r.base[1])}<br>`+vs.map((v,i)=>`${keyOf(v)} ${val(r.totals[i])}`).join('　'))+
- tbl(['维度','权重',...vs.map(keyOf)],dims[t].map((d,i)=>tr([d,weights[t][i]+'%',...vs.map(v=>v.单项分[d])])).join(''))
+ tbl(['维度','权重',...vs.map(keyOf)],dims[t].map((d,i)=>tr([d,weights[t][i]+'%',...vs.map(v=>v.单项分[d])])).join(''))+extrasUI.compare(dims[t],vs)
 }
 function votePanel(p){
  let ok=qualify(p)==='通过'&&p.verified,r=grade(p)
@@ -56,8 +56,8 @@ function votePanel(p){
 function vote(role){
  const p=db.pool[current],t=p.track
  if(!p.verified||qualify(p)!=='通过'||p.votes.some(v=>keyOf(v)===role))return
- modal(`${role}独立评审 · ${p.track} 轨`,input('who','评审代号')+dims[t].map((d,i)=>input('d'+i,`${d}　${weights[t][i]}%`,'','number','min="0" max="10" step="0.5" required')).join('')+area('note','评审意见')+`<label><input type="checkbox" required> 已确认无应回避的关系，独立提交</label>`,v=>{
- let a={项目编号:p.id,评审代号:v.who.trim(),评审角色:role,单项分:Object.fromEntries(dims[t].map((d,i)=>[d,+v['d'+i]])),意见:v.note}
+ modal(`${role}独立评审 · ${p.track} 轨`,input('who','评审代号')+extrasUI.rubric(dims[t],weights[t])+area('note','评审意见')+`<label><input type="checkbox" required> 已确认无应回避的关系，独立提交</label>`,v=>{
+ let a={项目编号:p.id,评审代号:v.who.trim(),评审角色:role,逐项依据:extrasUI.reasons(dims[t],v),单项分:Object.fromEntries(dims[t].map((d,i)=>[d,+v['v'+i]])),意见:v.note}
  score(t,[...p.votes,a]);p.votes.push(a);audit(p,role+' 票已提交')
  },'封存本票')
 }
@@ -68,6 +68,7 @@ function applyVotes(data){
  let id=v.项目编号,p=db.pool.find(x=>x.id===id),t=p?.track||({'MN-2026-201':'I','MN-2026-203':'II'})[id]
  if(!t||!v.评审代号||typeof v.评审代号!=='string'||!v.评审代号.trim()||!roles.includes(v.评审角色))throw Error('请核对编号、评审代号与角色')
  if(p&&(!p.verified||qualify(p)!=='通过'||p.final||p.votes.length===3))throw Error(id+' 未获准开评或已齐票')
+ if(p&&dims[t].some(d=>{const x=v.逐项依据?.[d];return !x?.来源?.trim()||!x.位置?.trim()||!(x.理由?.trim().length>=6)}))throw Error('本项目每个评分维度均需在逐项依据中注明来源、位置和理由')
  let list=sets[id]??=p?[...p.votes]:[]
  list.push({...v,评审代号:v.评审代号.trim()});score(t,list)
  }
@@ -105,7 +106,7 @@ function finalBlock(p){
 function archive(){
  let p=db.pool[current],f=p.final
  if(!f||f.grade==='C'||db.board.some(x=>x.id===p.id))return
- db.board.unshift({id:p.id,name:p.name,owner:f.owner,m:1,plan:f.date,forecast:f.date,real:'',gate:'无',job:f.task,progress:'已完成初筛',metrics:'待立项评估',risk:'待复查原始风险',need:f.support,task:f.task,flag:'正常',tech:'未开始',market:'未开始',tr:'',mr:'',history:[stamp()+' · 初筛建档 '+f.grade+' 类']})
+ db.board.unshift({id:p.id,name:p.name,owner:f.owner,m:1,plan:f.date,forecast:f.date,real:'',gate:'无',job:f.task,progress:p.progress||'已完成初筛',reports:p.reports||[],metrics:'待立项评估',risk:'待复查原始风险',need:f.support,task:f.task,flag:'正常',tech:p.tech||'未开始',market:p.market||'未开始',tr:p.tr||'',mr:p.mr||'',history:[stamp()+' · 初筛建档 '+f.grade+' 类']})
  audit(p,'已转入服务看板');save();go(2)
 }
 function lab(){

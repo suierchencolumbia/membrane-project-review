@@ -28,7 +28,7 @@ function evidence(xs){
 function analysisCard(x){
  const d=x.data
  return badge((x.title||modes[d.mode])+' · '+d.elapsed+' 秒')+small(time(d.time)+'　'+d.model)+
- d.items.map(t=>`<h3>${esc(t.finding)}</h3><p>${esc(t.question)}</p>${details('回看 '+t.id+' · '+t.ref,pre(t.original))}`).join('')+
+ d.items.map((t,i)=>`<h3>${esc(t.finding)}</h3><p>${esc(t.question)}</p>${details('回看 '+t.id+' · '+t.ref,pre(t.original))}${s.memo?.some(m=>m.id===x.id)?extrasUI.btn('提炼经验','learnAI',x.id+'_'+i):''}`).join('')+
  (!d.items.length?note('本次没有可定位且通过数字检查的结果。请查阅原文后再试。'):'')+
  details('全部输入片段 · '+d.inputs.length,pre(d.inputs.map(v=>v.id+'　'+v.ref+'\n'+v.text).join('\n\n'))+small(d.context.join(' ')))+
  (d.skipped?small('有 '+d.skipped+' 条未通过引用或数值检查，已隐藏。'):'')
@@ -37,8 +37,8 @@ function analysisCard(x){
 function analysisPage(){
  const special=false
  const source=projectInput()
- return `<div class="pagehead"><div><h1>本机分析</h1>${small('仅核对当前项目。结果保存到本项目，供人工回看。')}</div>${badge(s.model?'Qwen3 4B 已就绪':'本机模型未连接',!s.model)}</div>`+
- cols(card('选择分析材料',small(s.project)+
+ return `<div class="pagehead"><div><h1>材料分析</h1>${small('仅核对当前项目。结果保存到本项目，供人工回看。')}</div>${badge(s.config?.remote?'外部模型已配置':s.model?s.config.model+' 已就绪':'请在接口设置中连接模型',!s.model)}</div>`+
+ extrasUI.reviewQueue(s)+cols(card('选择分析材料',small(s.project)+
  (!special&&source?'<h3>按方向追问</h3>'+row([['technical','技术与检测'],['client','客户与量产'],['capital','资金与权属']].map(([k,t])=>button(t,'focus',k)).join(''))+small('只从本项目的材料中选取相关段落。没有找到依据时，先补材料。'):'')+
  '<h3>本项目记录与证据</h3>'+details('查看候选片段',pre(source))+(source?button('从本项目材料提取疑点','analyzescope','','primary'):small('待补充资料。'))+
  '<h3>合同与线上来件</h3>'+list(s.docs,x=>`<b>${esc(x.name)}</b> `+button(x.type==='合同'?'提取条款':'分析文件','doc',x.id),'暂无线上来件。')+button('管理材料 →','nav',2)+
@@ -54,7 +54,7 @@ function library(){
  note(t.ask)+small('演练用行业分类')+
  t.pages.map(x=>details('第 '+x.n+' 页 · '+x.text.split('\n')[2],pre(x.text))).join('')+
  '<h3>复核过的经验</h3>'+list(s.notes.filter(x=>x.topic===topic),x=>`<b>${esc(x.text)}</b>`+small(x.source+' · '+time(x.created)),'这一类还没有新增经验。')+
- form('note','加入本地知识库',area('text','适用条件与核验问题',320)+field('source','出处、页码或 DOI')+tick('已核对来源和适用范围'))+small('仅光学保护膜最近两条经验会加入本轮技术分析的参考问题。不会改写原件或自动训练模型。')),
+ form('note','加入本地知识库',area('text','适用条件与核验问题',320)+field('source','出处、页码或 DOI')+tick('已核对来源和适用范围'))+small('材料分析会按膜材方向检索最近三条匹配经验，仅作为参考问题。不会改写原件或自动训练模型。')),
  card('公开资料查询',small('只传下方固定的英文主题词或示例企业名。不会发送项目内容、附件或人员资料。')+
  '<h3>Crossref · 论文题录</h3>'+`<p>${esc(t.query)}</p>`+button('联网查论文','paper',topic,'primary')+
  '<h3>GLEIF · 法人识别编码</h3>'+row(s.orgs.map((n,i)=>button(n,'lei',i)).join(''))+
@@ -79,7 +79,7 @@ function materialPage(){
  cols(card('提交新材料',form('upload','提交并留档',select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录'])+'<label>有文字的 PDF、DOCX、PPTX 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.txt"></label>'+tick('仅提交赛事模拟资料，不含真实配方或个人敏感信息'))+
  (mgr?'<h3>向申报方发出补件要求</h3>'+form('request','记录补件通知',area('text','需补交的材料')+field('until','截止日期','','date')):'')+
  '<h3>补件通知</h3>'+list(s.requests,x=>small('截至 '+x.until)+esc(x.text),'暂时没有补件要求。')),
- card(mgr?'项目文件 · 本机存档':'我的提交记录',list(s.docs,x=>badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+x.owner+'　'+Math.ceil(x.size/1024)+' KB')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
+ card(mgr?'项目文件 · 归档记录':'我的提交记录',list(s.docs,x=>badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+x.owner+'　'+Math.ceil(x.size/1024)+' KB')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
  (mgr?details('解析文字与文件指纹',small('SHA-256　'+x.sha)+pre(x.text))+proofCheck(x):''),
  '尚未收件。')+(mgr?note('解析文本由提交端提供，请最终复核原件。模型读取至多 40 个片段、约 3400 字，可能遗漏条款。这里不办理电子签约或专利权属认证。'):'')))
 }
@@ -110,8 +110,8 @@ function delivery(role,data){
 function reviewCase(){
  const scoring=s.mode==='score'
  const head=`<div class="reviewtitle"><div>${small(s.pid+'　 /　'+s.role+'评审　 /　送评单 '+s.round)}<h1>${esc(s.project.split(' · ').slice(1).join(' · '))}</h1><p>${modeName(s.mode)}　·　${scoring?s.track+' 轨，独立打分':'只提意见，本轮不计分'}</p></div>${badge(s.own?'已提交':'待我处理',!s.own)}</div>`
- const body=s.own?badge('仅显示你的提交')+(scoring?s.dims.map(d=>`<div class="line row">${esc(d)}<b class="spacer">${s.own.ballot.单项分[d]} 分</b></div>`).join(''):'')+pre(s.own.note||s.own.ballot?.意见):
- form('vote',scoring?'确认并独立提交':'提交会阅意见',(scoring?small('每项 0–10 分，步长 0.5。三人独立提交。')+`<div class="scoreform">${s.dims.map((d,i)=>`<label><b>${esc(d)}</b><span>${s.weights[i]}%</span><input type="number" name="v${i}" required min="0" max="10" step="0.5" placeholder="0–10"></label>`).join('')}</div>`:small('请写明依据、主要疑点和建议补充的材料。'))+area('note','我的意见',800)+tick('确认独立评审，无应回避的关系'))
+ const body=s.own?badge('仅显示你的提交')+(scoring?s.dims.map(d=>`<div class="line row">${esc(d)}<b class="spacer">${s.own.ballot.单项分[d]} 分</b></div>`).join(''):'')+(scoring?extrasUI.compare(s.dims,[s.own.ballot]):pre(s.own.note)):
+ form('vote',scoring?'确认并独立提交':'提交会阅意见',(scoring?small('每项 0–10 分，步长 0.5。三人独立提交。')+extrasUI.rubric(s.dims,s.weights,s.items):small('请写明依据、主要疑点和建议补充的材料。'))+area('note','我的意见',800)+tick('确认独立评审，无应回避的关系'))
  return head+cols(card('送评任务',delivery(s.role,s)),card('我的'+s.role+'意见',body))
 }
 function gateReason(){
@@ -140,14 +140,14 @@ function votesPage(){
  const r=s.result
  const progress=s.gate?row(badge(modeName(s.mode))+' '+badge(s.count+' / 3 已交',s.count<3)+button('刷新进度','reload'))+
  namesByRole.map(n=>`<div class="line row">${n}评审　${s.submitted.includes(n)?'已提交':'等待提交'}<button class="evi spacer" onclick="suiteAPI.managerPreview(${namesByRole.indexOf(n)})">预览所见</button></div>`).join('')+
- `<div class="actions"><button class="primary" onclick="roleMenu('review')">打开本轮三方入口 ↗</button></div>`+small('每个入口仅限此项目、本轮及指定身份。仅供本机演示。')+
- (s.mode==='consult'?list(s.opinions,x=>`<b>${esc(x.role)}意见</b>`+pre(x.note),'尚未收到会阅意见。'):
- r?.totals?note(`建议 ${r.result}　均分 ${r.avg.toFixed(2)}　极差 ${r.range.toFixed(2)}`)+(s.canSync?'<button class="primary" onclick="syncBallots()">取回本项目三票</button> ':small('请回到项目档案核对当前评分和资格状态。'))+button('另存选票 JSON','votes')+details('三方评分与意见',pre(JSON.stringify(s.ballots,null,2))):note('收齐三票后再显示具体评分。'))+
+ `<div class="actions"><button class="primary" onclick="roleMenu('review')">打开本轮三方入口 ↗</button></div>`+small('每个入口仅限此项目、本轮及指定身份。请单独提供给对应人员。')+
+ (s.mode==='consult'?list(s.opinions,(x,i)=>`<b>${esc(x.role)}意见</b>`+pre(x.note)+extrasUI.btn('提炼经验','consult',i),'尚未收到会阅意见。'):
+ r?.totals?note(`建议 ${r.result}　均分 ${r.avg.toFixed(2)}　极差 ${r.range.toFixed(2)}`)+(s.canSync?'<button class="primary" onclick="syncBallots()">取回本项目三票</button> ':small('请回到项目档案核对当前评分和资格状态。'))+button('另存选票 JSON','votes')+extrasUI.compare(s.dims,s.ballots,true):note('收齐三票后再显示具体评分。'))+
  (s.count?'':details('补充本轮说明',form('brief','保存补充说明',area('text','首份意见提交后停止补充',1200)))):
  note('本项目还没有送评。左侧确认后，将生成三个专属入口。')+small('原始卷宗、未勾选的附件、其他项目和内部分析不会进入送评页。')
- return `<div class="pagehead"><div><h1>三方评审</h1>${small('先选送评范围，再用各自的入口独立提交。仅限本机彩排。')}</div><button onclick="toolPage(2)">管理本项目材料</button></div>`+
+ return `<div class="pagehead"><div><h1>三方评审</h1>${small('先选送评范围，再用各自的入口独立提交。仅限当前项目。')}</div><button onclick="toolPage(2)">管理本项目材料</button></div>`+
  cols(card(s.gate?'送评单 '+s.round:'准备送评',s.gate?`<h3>已送给技术、产业、投资三方</h3>`+pre(s.reason)+s.briefs.map(x=>note(x.text)).join('')+`<h3>本轮已开放 ${s.items.length} 份原件</h3>`+s.items.map(x=>reviewFile(x)).join('')+details('开启新一轮送评',note('此前的入口将失效，既有记录留档。')+prepareForm()):prepareForm()),
- card('本轮进度',progress+(s.history.length?details('历史送评单',list(s.history,x=>`<b>送评单 ${x.id}　${modeName(x.mode)}</b>`+small(time(x.created)+'　共 '+x.returned.length+' 人提交')+pre(x.reason)+small(x.items.map(y=>y.name).join('、')))):'')))
+ card('本轮进度',progress+(s.history.length?details('历史送评单',list(s.history,x=>`<b>送评单 ${x.id}　${modeName(x.mode)}</b>`+small(time(x.created)+'　共 '+x.returned.length+' 人提交')+pre(x.reason)+small(x.items.map(y=>y.name).join('、'))+(x.ballots?.length?extrasUI.compare(Object.keys(x.ballots[0].单项分),x.ballots):''))):'')))
 }
 function managerPreview(i,draft=false){
  const f=el('suite').querySelector('[data-kind=gate]')
@@ -175,11 +175,12 @@ function portfolio(){
  ['资金用途','技术进展','客户转化','知识产权'].map((t,i)=>`<p>${t}　${esc([x.cash,x.test,x.clients,x.patent][i])}</p>`).join(''),'暂无季度跟进。')+
  details('最近操作记录',s.log.map(x=>small(time(x.created)+'　'+x.owner+' · '+x.kind)).join(''))))
 }
-const pages=[analysisPage,library,materialPage,votesPage,sharing,portfolio]
+const pages=[analysisPage,library,materialPage,votesPage,sharing,portfolio,extrasUI.timeline,null,extrasUI.external,extrasUI.settings]
 function render(){
  $('who').textContent=s.name
  const mgr=s.role==='经理'
  $('app').innerHTML=mgr?pages[page]():s.role==='申请'?materialPage():s.role==='资方'?sharing():votesPage()
+ if(mgr&&page===0&&!s.model)$('app').querySelectorAll('[data-op=focus],[data-op=model],[data-op=doc],[data-op=analyzescope]').forEach(b=>{b.disabled=true;b.title='需先配置分析模型'})
  if(namesByRole.includes(s.role))inspectAssigned(el('suite'),s.role,s.items)
 }
 async function load(seq=navigation){
@@ -216,20 +217,21 @@ document.addEventListener('click',ev=>{
   source=await api('/action',{action:'public',type:k,index:+v});render();toast('已收到 '+source.rows.length+' 条公开候选，尚未入库。');return
  }
  if(['model','doc','analyzescope','focus'].includes(k)){
-  toast('Qwen3 正在本机核对材料，请稍候…',0)
+  if(!s.model)return toast('请在接口设置中启用分析模型。上方规则核查可直接使用。')
+  const consent=extrasUI.modelApproval();toast('正在核对所选材料，请稍候…',0)
   const data=k==='doc'?{doc:+v}:k==='model'?{mode:v}:{snippet:projectInput(),mode:k==='focus'?v:null,topicName:s.project.slice(0,130)+(k==='focus'?' · '+b.textContent:'')}
-  await api('/action',{action:'analysis',...data})
+  await api('/action',{action:'analysis',...data,consent})
   page=0;screen=6;drawSide(6);await load();toast('已生成本项目的分析草稿，请核对原文。');return
  }
  if(k==='revoke'){await api('/action',{action:'revoke',id:+v});await load();toast('已停止提供该摘要')}
  })
 })
 document.addEventListener('submit',ev=>{
- if(!el('suite').contains(ev.target))return
+ if(!el('suite').contains(ev.target)||ev.target.dataset.extform)return
  ev.preventDefault()
  const f=ev.target,v=Object.fromEntries(new FormData(f)),action=f.dataset.kind
  perform(async()=>{
-  if(action==='gate'&&s.gate&&!confirm('开启新轮次会让旧入口失效，原记录保留在本机。确认重新送评吗？'))return
+  if(action==='gate'&&s.gate&&!confirm('开启新轮次会让旧入口失效，原记录留档。确认重新送评吗？'))return
   if(action==='upload'){
    const file=v.file
    if(!file.size||file.size>6*1024*1024)throw Error('请选择 6 MB 内有文字的附件')

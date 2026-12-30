@@ -6,7 +6,7 @@ const projectGroups=()=>[['申报项目',db.pool.filter(p=>!db.board.some(b=>b.i
 function scopePicker(k){
  return `<select aria-label="切换项目" id="scopePicker" onchange="chooseProject(this.value,${k})"><option value="">选择项目…</option>${projectGroups().map(([n,arr])=>`<optgroup label="${n}　${arr.length} 项">${arr.map(p=>`<option value="${e(p.id)}" ${scopeId===p.id?'selected':''}>${e(p.id.slice(-3))}　${e(p.short||p.name)}</option>`).join('')}</optgroup>`).join('')}</select>`
 }
-const purpose={3:'查工位、原始文件和核查依据',5:'查看项目档案',6:'依据当前项目材料提出追问',8:'上传原件、发补件通知和复核合同',9:'选定一项，再指定材料和本轮任务',10:'为单个项目开放限时摘要',11:'记录投资进度和季度跟进'}
+const purpose={3:'查工位、原始文件和核查依据',5:'查看项目档案',6:'依据当前项目材料提出追问',8:'上传原件、发补件通知和复核合同',9:'选定一项，再指定材料和本轮任务',10:'为单个项目开放限时摘要',11:'记录投资进度和季度跟进',12:'管理沟通记录、报告和待处理疑点',14:'核对企业与外部数据源'}
 function pickProjectPage(k){
  const cards=projectGroups().map(([name,arr],j)=>panel(row(h(name)+chip(arr.length+' 项','gray'))+arr.map(p=>`<button class="projectChoice" onclick="chooseProject('${p.id}',${k})"><strong>${p.id.slice(-3)}</strong><span><b>${e(p.short||p.name)}</b>${sub(e(j?p.job:p.name))}</span><span data-pinfo="${e(p.id)}">${j?light(p):chip(stateWord(p),tone(p))}</span><span>→</span></button>`).join(''))).join('')
  return `<div class="pagehead"><div>${title(sections[k])}${small(purpose[k]+'。每次只处理一个项目。')}</div>${scopePicker(k)}</div>`+(k===3?row(btn('浏览中心全部设备和底档','openCommon()')):'')+`<div class="pickcols">${cards}</div>`
@@ -29,7 +29,7 @@ function openCommon(){
 }
 function boardDetail(){
  const b=selectedBoard(),i=db.board.indexOf(b)
- return `<div class="pagehead">${title('在库项目档案')}${row(btn('回验证看板','go(2)')+prime('更新进展',`manage(${i})`))}</div>`+
+ return `<div class="pagehead">${title('在库项目档案')}${row(btn('跟进与报告','toolPage(6)')+btn('回验证看板','go(2)')+prime('更新进展',`manage(${i})`))}</div>`+
  `<div class="grid">${panel(h(e(b.job))+small(`${stages[stage(b.m)]}　·　${gateText(b.gate)}　·　${e(b.owner)}`)+info(e(b.task))+
  tbl(['事项','当前情况'],[['进度',lag(b)],['本周',b.progress],['指标',b.metrics],['风险',b.risk],['协调',b.need],['技术报告',b.tech+' '+(b.tr||'')],['市场报告',b.market+' '+(b.mr||'')]].map(([l,v])=>tr([l,e(v||'暂无记录')])).join(''))+
  '<h3>跟进记录</h3>'+historyList(b))}<div>${panel(h('本项目资料')+projectDocs(null,b)+row(btn('设备与底档','go(3)')+btn('三方评审','toolPage(3)')+btn('合同与补件','toolPage(2)')))}</div></div>`
@@ -71,10 +71,11 @@ function assignGear(){
 }
 function projectInput(){
  const p=selectedPool(),b=selectedBoard()
- if(p?.fresh)return projectOriginalText(p)
+ const flowText=[...(suiteAPI.state.feed||[])].filter(x=>x.decision?.kind==='跟进确认').slice(0,6).map(x=>[x.name,x.decision.result,x.resolved?x.resolved.note:x.decision.risk,x.decision.next].join(' ')).join('\n')
+ if(p?.fresh)return (flowText+'\n'+projectOriginalText(p)).slice(0,54000)
  const extras=[...(p?.extras||[])].map(x=>x.text).join('\n')
  const sources=projectSources(p,b).map(([id,k])=>docTitle(id)+' '+k+' '+files[id].rows[k].replace(/\s+/g,' ').slice(0,340)).join('\n')
- return [b?[b.job,b.progress,b.metrics,b.risk,b.task,b.tr,b.mr].filter(Boolean).join('\n'):'',sources,extras].filter(Boolean).join('\n').slice(0,42000)
+ return [flowText,b?[b.job,b.progress,b.metrics,b.risk,b.task,b.tr,b.mr].filter(Boolean).join('\n'):'',sources,extras].filter(Boolean).join('\n').slice(0,42000)
 }
 
 
@@ -86,7 +87,7 @@ async function selectForTool(key,seq){
   const stat=overview[node.dataset.pinfo]
   if(!stat)return
   const submitted=stat.mode==='consult'?'会阅':'评分'
-  const status={6:stat.ai+' 次分析',8:stat.docs+' 份来件',9:stat.mode?submitted+' '+stat.count+'/3':'未送评',10:stat.grants+' 项授权',11:stat.stage||'未登记'}[key]
+  const status={6:stat.ai+' 次分析',8:stat.docs+' 份来件',9:stat.mode?submitted+' '+stat.count+'/3':'未送评',10:stat.grants+' 项授权',11:stat.stage||'未登记',12:'跟进与报告',14:'外部核查'}[key]
   node.innerHTML=chip(status,key===9&&stat.mode?stat.count===3?'green':'gold':'gray')
  })
  }catch{}
