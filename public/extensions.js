@@ -31,11 +31,29 @@ window.extrasUI=(()=>{
  function access(){
   document.body.classList.add('access-page')
   el('status').textContent='需授权'
-  el('app').innerHTML=`<section class="xlogin"><div class="welcome"><div class="welcome-logo"><img src="icon.svg" alt="MC">上海湾区先进膜材概念验证中心</div><h1>项目验证工作台</h1><p>申报初筛　/　验证跟进　/　三方评审</p></div><div class="welcome-form"><h2>登录工作台</h2><p>使用访问码登录，或直接打开专属授权链接。</p><form id="xlogin">${field('访问码','access','','password','required autocomplete="off" pattern="[a-f0-9]{64}"')}<button class="primary">进入工作台</button></form><small id="xwarn" role="alert"></small><small>项目链接过期后，请联系项目经理获取新链接。</small></div></section>`
-  el('xlogin').onsubmit=async ev=>{ev.preventDefault();const key=ev.target.elements.access.value.trim()
+  el('app').innerHTML=`<section class="xlogin"><div class="welcome"><div class="welcome-logo"><img src="icon.svg" alt="MC">上海湾区先进膜材概念验证中心</div><h1>项目验证工作台</h1><p>申报初筛　/　验证跟进　/　三方评审</p></div><div class="welcome-form"><h2>登录工作台</h2><p>中心人员可输入访问码。评审请使用本轮项目的专属链接。</p>
+ <form id="xlogin"><div class="login-modes" role="group" aria-label="选择登录身份">${['工作台','技术评审','产业评审','投资评审'].map((t,i)=>`<button type="button" aria-pressed="${!i}" data-login="${i?t.slice(0,2):''}">${t}</button>`).join('')}</div>
+ <label><span id="loginHint">访问码或专属链接</span><input required type="password" name="access" autocomplete="off"></label><button class="primary">进入工作台</button></form><small id="xwarn" role="alert"></small><small>项目链接过期后，请联系项目经理获取新链接。</small></div></section>`
+  let selected=''
+  for(const b of el('xlogin').querySelectorAll('[data-login]'))b.onclick=()=>{
+   selected=b.dataset.login
+   for(const opt of el('xlogin').querySelectorAll('[data-login]')){opt.setAttribute('aria-pressed',String(b===opt));opt.classList.toggle('chosen',b===opt)}
+   el('xwarn').textContent=''
+   el('loginHint').textContent=selected?selected+'评审专属链接或访问码':'访问码或专属链接'
+   el('xlogin').elements.access.value=''
+   el('xlogin').querySelector('button.primary').textContent=selected?'进入'+selected+'评审':'进入工作台'
+  }
+  el('xlogin').onsubmit=async ev=>{ev.preventDefault();const raw=ev.target.elements.access.value.trim()
+   let key=raw
+   if(raw.includes('#')){try{const u=new URL(raw);key=u.origin===location.origin?u.hash.slice(1):''}catch{key=''}}
+   if(!/^[a-f0-9]{64}$/.test(key)){el('xwarn').textContent='请粘贴本站完整授权链接或访问码。';return}
+   const requested=selected
    const r=await fetch('/state',{headers:{authorization:'Bearer '+key}})
    if(!r.ok){el('xwarn').textContent='入口失效或访问码不正确。';return}
-   sessionStorage.setItem('access',key);location.reload()}
+   const state=await r.json()
+   if(requested!==selected)return
+   if(requested&&state.role!==requested){el('xwarn').textContent='该入口与所选评审身份不一致，请核对本轮链接。';return}
+   sessionStorage.setItem('access',key);location.replace('/')}
  }
 
  let qTools=[],qModule=''
@@ -94,7 +112,7 @@ window.extrasUI=(()=>{
   const c=st().config
   return head('接口设置','仅经理人可配置。密钥保存在服务主机，不回显，不进入项目导出。')+`<div class="xgrid">`+
   card('分析模型',form('model','保存模型设置',sel('服务','provider',Object.fromEntries(Object.keys(c.hosts).map(k=>[k,({ollama:'Ollama · 11439',ollamaDefault:'Ollama · 11434',bailian:'阿里云百炼',openai:'OpenAI',deepseek:'DeepSeek',enterprise:'企业网关'})[k]])),c.provider)+`<small id="hostline">${esc(c.hosts[c.provider])}</small>`+field('模型名称','model',c.model)+`<div id="cloudkeys" ${c.remote?'':'hidden'}>${field('API Key · 留空保留当前服务的密钥','key','','password','autocomplete="new-password"')}<label class="ack"><input name="consent" type="checkbox"> 允许明确选择的材料片段及相关经验发送给此服务</label></div>`)+btn('测试已保存的连接','probe')+`<p>${st().online?'线上 Ollama 指向服务器，无法直接连接你的 Mac。':'Ollama 在运行工作台的电脑上处理。'}调用外部模型前需逐次确认。</p>`)+
-  qSummary(true)+card('免费公开核查 · 无需密钥','<p>在「外部核查」按项目查询。企业登记参考 GLEIF 和深交所资料，司法与专利线索来自上市公司公告及 Europe PMC。官方原件需人工复核。</p>')+
+  qSummary(true)+card('免费公开核查 · 无需密钥','<p>在「项目档案」展开企业核查，按项目查询。企业登记参考 GLEIF 和深交所资料，司法与专利线索来自上市公司公告及 Europe PMC。官方原件需人工复核。</p>')+
   card('语音转写 · 浏览器内处理','<p>首次使用加载约 48 MB 的中文识别资源，可导入录音或直接录制。仅在保存草稿时将转写文本发到工作台，录音不上传。建议使用 Chrome。</p>')+
   card('企业 Agent · 按项目授权','<p>在「跟进与报告」创建专属 MCP 连接。外部助手只能读授权摘要、提出跟进草稿。可随时撤回，7 天自动到期。</p>')+'</div>'
  }
@@ -132,7 +150,7 @@ window.extrasUI=(()=>{
   const full=isSample?'':projectInput(),ip=full.match(/\b(?:CN|WO|EP|US)\s*\d{6,12}(?:[ABU]\d?)?\b/i)?.[0]||''
   const stock=full.match(/(?:股票|证券|上市)代码[：:\s]*(\d{6})/)?.[1]||''
   const links=[['国家企业信用信息公示系统','www.gsxt.gov.cn/index.html'],['中国执行信息公开网','zxgk.court.gov.cn/'],['裁判文书网','wenshu.court.gov.cn/'],['专利公布公告','epub.cnipa.gov.cn/'],['国家知识产权局','www.cnipa.gov.cn/']]
-  return head('外部核查','先核对申报主体，再看证据。企查查需单独授权，下方另有免费公开来源。')+verifyUI.panel(st())+`<div class="xgrid">`+
+  return head('外部核查','本项目的核查证据和公开来源。')+verifyUI.panel(st())+`<div class="xgrid">`+
    card('免费公开查询',`<p>${isSample?'赛事样本不自动外发。可手动输入另外的公开查询条件。':'请先核对主体，清空不需要查询的字段。'}</p>`+
    form('lookup','查询免费公开来源',field('企业法定全称 · GLEIF','name',name,'text','maxlength="160"')+field('A 股证券代码 · 上市公司公告及深市公司概况','code',stock,'text','pattern="[0-9]{6}" placeholder="选填，6 位数字"')+field('专利公开号或英文标题词 · Europe PMC','pat',ip,'text','maxlength="80" placeholder="选填，例如 membrane filtration"')+
    confirmBox('确认只向对应来源提交以上已填写的公开检索词，结果保存到本项目。'))+
@@ -144,27 +162,27 @@ window.extrasUI=(()=>{
   const p=selectedPool(),pending=s.feed.filter(x=>x.decision?.risk&&!x.resolved)
   const alerts=p?managerChecks(p).checks.filter(x=>['diff','gap'].includes(x.level)):[]
   const n=s.lookups.length
-  return `<div class="extcard xqueue"><h2>本项目待核对事项</h2><div class="xactions">${p?`<button onclick="pick(current,7)">跨材料异常与缺口 · ${alerts.length}</button>`:''}<button onclick="toolPage(6)">跟进疑点 · ${pending.length}</button><button onclick="toolPage(8)">外部查询记录 · ${n}</button></div>`+
+  return `<div class="extcard xqueue"><h2>本项目待核对事项</h2><div class="xactions">${p?`<button onclick="pick(current,7)">跨材料异常与缺口 · ${alerts.length}</button>`:''}<button onclick="toolPage(6)">跟进疑点 · ${pending.length}</button><button onclick="verifyUI.open()">外部查询记录 · ${n}</button></div>`+
   [...pending.map(x=>[x.name,x.decision.risk]),...alerts.map(x=>[x.title,x.action])].slice(0,5).map(([t,a])=>`<details><summary>${esc(t)}</summary>${esc(a)}</details>`).join('')+
   (!s.model?`<p>当前可直接查看规则核查结果。接通模型后可按方向追加追问。</p>${btn('设置分析模型','settings')}`:'')+'</div>'
  }
 
  function timeline(){
   const s=st(),pending=s.feed.filter(x=>!x.decision),history=s.feed.filter(x=>x.decision?.kind==='跟进确认'),open=history.filter(x=>x.decision.risk&&!x.resolved),b=selectedBoard()||selectedPool()
-  return head('跟进与报告','录音、报告和助手建议先进入草稿。单项确认不改变阶段、日期、红黄绿灯或评分。',btn('企业 Agent','agent'))+''+
-  `<div class="xgrid timeline-grid"><div class="record-stack">`+card('新增跟进材料',`<div class="xactions">${btn('沟通纪要 / 录音','new','talk',true)}${btn('技术报告','new','tech')}${btn('市场报告','new','market')}</div><p>上传有文字的 PDF、Word、Excel、PPT、TXT，或粘贴原文。扫描件需先识别文字。</p><h3>最近记录</h3>`+[['沟通进展','progress'],['技术验证','tr'],['市场验证','mr']].map(([n,k])=>`<details><summary>${n} · ${b[k]?'查看':pending.some(x=>x.lane===({progress:'talk',tr:'tech',mr:'market'})[k])?'待确认':'待补充'}</summary><pre>${esc(b[k]||'暂无已确认内容，请在待确认区核对草稿或新增材料。')}</pre></details>`).join(''))+
+  return head('跟进与报告','录音、报告和助手建议先进入草稿。单项确认不改变阶段、日期、红黄绿灯或评分。',btn('企业 Agent','agent'))+recordHead(selectedBoard())+
+  `<div class="xgrid timeline-grid"><div class="record-stack">`+card('登记材料与跟进',`<div class="xactions">${btn('沟通纪要 / 录音','new','talk',true)}${btn('技术报告','new','tech')}${btn('市场报告','new','market')}</div><p>上传有文字的 PDF、Word、Excel、PPT、TXT，或粘贴原文。扫描件需先识别文字。</p><h3>最近记录</h3>`+[['沟通进展','progress'],['技术验证','tr'],['市场验证','mr']].map(([n,k])=>`<details><summary>${n} · ${b[k]?'查看':pending.some(x=>x.lane===({progress:'talk',tr:'tech',mr:'market'})[k])?'待确认':'待补充'}</summary><pre>${esc(b[k]||'暂无已确认内容，请在待确认区核对草稿或新增材料。')}</pre></details>`).join(''))+
   card('待确认 · '+pending.length,pending.map(x=>`<div class="xcite"><b>${lanes[x.lane]}　${esc(x.name)}</b><small>${x.fromLedger?'从阶段报告提取，待人工核对':esc(x.owner)+' · '+time(x.created)}</small>${btn('查看并确认','inspect',x.id,true)} ${btn('退回','discard',x.id)}</div>`).join('')||'<p>暂无待确认材料。</p>')+
   card('待处理疑点 · '+open.length,open.map(x=>`<div class="xcite"><b>${esc(x.name)}</b><pre>${esc(x.decision.risk)}</pre>${btn('登记处理依据','resolve',x.id)} ${btn('提炼经验','learn',x.id)}</div>`).join('')||'<p>确认时保留的疑点会出现在这里。</p>')+
-  '</div>'+card('项目时间线 · '+(history.length+0),(history.map(x=>`<details><summary>${esc(x.name)} · ${lanes[x.lane]}</summary><small>${time(x.decision.created)} · ${esc(x.decision.who)}　${esc(x.decision.status||'')}</small><pre>${esc(x.decision.result)}</pre><p>后续行动　${esc(x.decision.next||'未记录')}</p><p>疑点　${esc(x.decision.risk||'无补充')}</p>${x.resolved?`<p>已处理 · ${esc(x.resolved.who+' · '+x.resolved.note)}</p>`:''}<small>更新前　${esc(x.decision.before||'无')}</small>${btn('查看原文','original',x.id)} ${btn('提炼经验','learn',x.id)}</details>`).join('')+'')||'<p>确认后可在这里追溯原文、变更前的内容和处理依据。</p>')+'</div>'
+  '</div>'+card('项目时间线 · '+(history.length+(b?.history?.length||0)),(history.map(x=>`<details><summary>${esc(x.name)} · ${lanes[x.lane]}</summary><small>${time(x.decision.created)} · ${esc(x.decision.who)}　${esc(x.decision.status||'')}</small><pre>${esc(x.decision.result)}</pre><p>后续行动　${esc(x.decision.next||'未记录')}</p><p>疑点　${esc(x.decision.risk||'无补充')}</p>${x.resolved?`<p>已处理 · ${esc(x.resolved.who+' · '+x.resolved.note)}</p>`:''}<small>更新前　${esc(x.decision.before||'无')}</small>${btn('查看原文','original',x.id)} ${btn('提炼经验','learn',x.id)}</details>`).join('')+timelineLog(selectedBoard()))||'<p>确认后可在这里追溯原文、变更前的内容和处理依据。</p>')+'</div>'
  }
  function dialog(title,body,wide=false){
   modal(esc(title),`<div class="extcard">${body}<p id="xerror" role="alert"></p></div>`,null,'',wide)
  }
- function create(lane,name='',text=''){
+ function create(lane,name='',text='',receipt=0){
   audioFile=null
   dialog(st().project+' · '+lanes[lane],form('draft','提取候选内容并存为草稿',
-  `<label>选择材料（可选）<input id="xfile" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv${lane==='talk'?',audio/*':''}"></label>`+
-  (lane==='talk'?`<div class="xactions">${btn('开始录音','record')}${btn('转写录音','transcribe')}</div><audio hidden controls id="xplayer"></audio><small>请先征得同意。录音仅在本页处理，关闭后不会保存音频。单段最长 10 分钟，专业术语和数字请对照回放。</small>`:'')+
+  (receipt?`<input type="hidden" name="receipt" value="${Number(receipt)}"><p>根据本项目已登记的原件提取，核对后再写入。原件仍可在材料与依据查阅。</p>`:'')+`<label ${receipt?'hidden':''}>选择材料（可选）<input id="xfile" type="file" accept=".pdf,.docx,.xlsx,.pptx,.txt,.csv${lane==='talk'?',audio/*':''}"></label>`+
+  (lane==='talk'?`<label>沟通方式<select name="channel"><option>电话</option><option>线上会议</option><option>出差走访</option><option>现场会面</option><option>邮件</option><option>其他</option></select></label><div class="xactions">${btn('开始录音','record')}${btn('转写录音','transcribe')}</div><audio hidden controls id="xplayer"></audio><small>请先征得同意。录音仅在本页处理，关闭后不会保存音频。单段最长 10 分钟，专业术语和数字请对照回放。</small>`:'')+
   `<small id="xnotice">原件和文字将在保存草稿时归入当前项目，音频仅保留文字。</small>`+field('材料名称','name',name)+area('原文或已校正的转写','text',text,100000),lane),true)
   box.addEventListener('close',stopVoice,{once:true})
  }
@@ -198,6 +216,9 @@ window.extrasUI=(()=>{
   const note=el('xnotice'),out=box.querySelector('[name=text]')
   if(out.value&&!confirm('重新转写将替换当前文字，继续吗？'))return
   if(audioFile.size>64000000||el('xplayer').duration>601&&isFinite(el('xplayer').duration))throw Error('请分成 10 分钟、60 MB 以内的片段。')
+  return decodeVoice(audioFile,note,out,()=>box.open)
+ }
+ async function decodeVoice(audioFile,note,out,alive){
   const ctx=new AudioContext({sampleRate:16000})
   let model
   try{
@@ -214,7 +235,7 @@ window.extrasUI=(()=>{
     const timer=setTimeout(()=>no(Error('转写超时，请拆短录音。')),180000)
     let final=false,i=0
     const send=()=>{
-     if(!box.open||!note.isConnected){clearTimeout(timer);no(Error('录音窗口已关闭'));return}
+     if(!alive()||!note.isConnected){clearTimeout(timer);no(Error('录音窗口已关闭'));return}
      if(i>=pcm.length){final=true;rec.retrieveFinalResult();return}
      const chunk=pcm.slice(i,i+audio.sampleRate*2)
      i+=chunk.length;rec.acceptWaveformFloat(chunk,audio.sampleRate)
@@ -236,7 +257,7 @@ window.extrasUI=(()=>{
  const find=id=>st().feed.find(x=>x.id===+id)
  async function inspect(id,only=false){
   const d=find(id),x=await api({action:'evidence',draft:d.id}),b=selectedBoard()||selectedPool(),kind=d.lane
-  const source=`<div><h3>原文及定位</h3>${d.sourceId?sourceLink(d.sourceId,'','打开阶段报告原件'):d.upload?btn('打开原件','preview',id):''}<pre>${esc(x.text)}</pre></div>`
+  const source=`<div><h3>原文及定位</h3>${d.receipt?center.readOriginalBtn('阅读登记原件','previewExtra('+JSON.stringify('/file/'+d.receipt)+','+JSON.stringify(d.originalName)+')'):d.sourceId?sourceLink(d.sourceId,'','打开阶段报告原件'):d.upload?btn('打开原件','preview',id):''}<pre>${esc(x.text)}</pre></div>`
   if(only)return dialog(d.name,source,true)
   dialog(lanes[kind]+' · '+d.name,`<div class="xgrid">${source}<div><h3>仅更新${lanes[kind]}</h3><small>当前内容</small><pre>${esc(b[kind==='tech'?'tr':kind==='market'?'mr':'progress']||'暂无')}</pre>`+
    form('accept','确认写入'+lanes[kind],area('拟写入内容与依据','result',d.result,2000)+(kind==='talk'?'':sel('本项报告状态','status',Object.fromEntries(statuses.map(t=>[t,t])),b[kind]||'阶段报告已收'))+area('内部疑点（可删改，不自动变更灯色）','risk',d.risk,1000,false)+area('后续行动（记录在时间线）','next',d.next,500,false)+field('复核人','who')+confirmBox('已对照原文核实，仅更新本项'),d.id)+'</div></div>',true)
@@ -306,6 +327,7 @@ window.extrasUI=(()=>{
    if(recorder?.state==='recording')throw Error('请先停止录音')
    const file=el('xfile').files[0]
    if(file&&!audioFile){b.upload=await storeOriginal(file);b.name=file.name}
+   if(id==='talk'&&b.channel)b.name='【'+b.channel+'】'+b.name
    b.lane=id
   }
   if(kind==='note')b.topic=+b.topic
@@ -368,6 +390,6 @@ window.extrasUI=(()=>{
    el('xnotice').textContent='已提取 '+rows.length+' 条原文，请检查项目归属和定位。'
   },b)
  })
- return {access,reviewQueue,external,settings,timeline,compare,rubric,reasons,modelApproval,btn,get busy(){return inflight}}
+ return {create,decodeVoice,access,reviewQueue,external,settings,timeline,compare,rubric,reasons,modelApproval,btn,get busy(){return inflight}}
 
 })()

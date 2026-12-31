@@ -47,7 +47,19 @@ function gearFor(records){
  }
  return {picks,blocks}
 }
-function localChecks(p){p.reg=null;return []}
+function localChecks(p){
+ const hit=(a,b,match)=>{
+ let res=[]
+ for(let id=a;id<=b;id++)for(const [key,t] of byFile(id))if(match(t)){res.push({id,key});break}
+ return res
+ }
+ const code=p.code.toUpperCase(),real=/^[A-Z0-9]{18}$/.test(code)&&!/^DEMO/.test(code),org=p.org
+ const who=s=>(real&&s.toUpperCase().includes(code))||(org.length>=5&&s.includes(org))
+ const company=hit(28,59,who)
+ p.reg=company.find(({id})=>{const v=Object.values(files[id].rows).join(' ');return real&&v.includes(code)&&v.includes(org)})?.id||null
+ return [['工商登记',company],['司法涉诉',hit(79,99,who)],['行政合规',hit(100,102,who)],['专利权属',hit(66,78,who)],['经营与资助',hit(60,65,who).concat(hit(103,105,who))]].map(([label,hits])=>({label,hits,method:real?'单位全称 / 信用代码':'单位全称'}))
+}
+
 function describeResult(m){
  const unit=m.metric.match(/[（(](%|％|μm|mm|MPa|nm|LMH|g\/25mm)[)）]/)?.[1]
  const suffix=t=>unit&&/\d$/.test(t)?t+unit:t
@@ -106,7 +118,7 @@ function analyzeFresh(p){
  }else risk(0,'未知','尚未定位客户试用或交易材料，建议补充样品反馈。')
  risk(2,ip?'复核':'未知',ip?'材料包含权属说明。请核实成果持有人、许可范围及权利限制。':'未定位权属证明，请补专利或成果归属文件。',ip?.ref)
  if(p.track==='II'||funds)risk(p.track==='II'?8:0,funds?'复核':'未知',funds?fundingGap(funds.t)+'核对建设期资金能否按期动用，检查出资和到账凭证。':'尚未定位资金安排或覆盖依据。',funds?.ref)
- if(!p.reg)risk(0,'未知','当前没有外部登记数据。请核对登记证明，不能据此判断主体存在异常。')
+ if(!p.reg)risk(0,'未知','本地赛事样例未能用代码及全称确认企业身份。请核对登记证明，不能据此判断主体存在异常。')
  p.risks=risks;if(!p.manualGear)p.gear=group.picks.map(x=>x.id).join(' ')
  const primary=wrong[0],summary=primary?describeResult(primary):undecided.length?undecided.length+' 项缺少可比条件，需核对目标、单位或测试值':measures.length?`${measures.length} 个实测值中，${measures.filter(m=>m.ok).length} 个在范围内`:'先核对实测数据和目标'
  p.summary=summary;p.fresh=true
@@ -138,8 +150,11 @@ function newSource(i){
  modal('核对新申报',`<div class="intakegrid"><div><h3>本次归入的文件</h3>${inputs}<p class="fine">请核对主体。无对应关系的附件需要手动勾选。已勾选的文件将一起用于提取、核查和设备匹配。</p>`+
  detailsForFile(a)+`<h3>已有项目补件</h3>`+select('target','仅将主件作为既有项目的补件',[['-1','选择已有项目'],...db.pool.map((x,j)=>[j,x.id.slice(-3)+'　'+x.short])],old)+btn('转到补件复核',`existingExtra(${i})`)+`</div><div><h3>申报信息</h3>`+
  input('name','项目名称',suggested)+input('org','申报单位或团队',d.org)+input('code','信用代码或团队代号（可后补）',d.code,'text','')+input('lead','项目负责人（可后补）',d.lead,'text','')+
- select('trl','申报技术成熟度',[['0','未识别，暂不分轨'],...[1,2,3,4,5,6,7,8,9].map(n=>[n,'TRL '+n+(n===2||n===3?' · 早期验证':n===4||n===5?' · 中试放大':' · 需复核范围')])],d.trl||0)+input('who','受理人','项目经理人')+
- `<div class="verify-tip"><b>建档后可核对企业主体</b><br>请核实法定全称和 18 位信用代码。系统将准备检索条件，需单独确认才会发送。<br>${candidates.length>1?'同名附件有多组信用代码，请先拆分核实。':''}<label class="filetick"><input type="checkbox" name="openVerification" checked><span>建档后先看企业核查，再看项目摘要</span></label></div>`+
+ select('trl','申报技术成熟度',[['0','未识别，暂不分轨'],...[1,2,3,4,5,6,7,8,9].map(n=>[n,'TRL '+n+(n===2||n===3?' · 早期验证':n===4||n===5?' · 中试放大':' · 需复核范围')])],d.trl||0)+input('who','受理人','项目经理人')+(window.staffManager?select('coordinator','内部跟进人',[window.staffManager],window.staffManager):input('coordinator','内部跟进人（可输入姓名，留空待分配）',center.me(),'text','maxlength="80" list="managers"')+'<datalist id="managers">'+center.people().map(n=>'<option value="'+e(n)+'"></option>').join('')+'</datalist>')+
+ `<div class="verify-tip"><b>建档时核查企业</b>
+ ${inDemo()||suiteAPI.state.contestOnly?'<p>赛事演示 · 只核对本地资料，关闭外部调用。</p>':`<label>材料来源<select name="sourceMode"><option value="contest">赛事 / 模拟材料 · 本地核查</option><option value="real">真实企业 · 自动调用企查查 MCP</option></select></label>
+ <small>真实企业仅发送信用代码或企业全称。工商信息一致后自动查司法、专利，最多 3 次，可能扣积分。请确认已获授权。模拟材料不会外发。</small>`}
+ ${candidates.length>1?'<p>识别到多个信用代码，请拆分核对后再提交。</p>':''}</div>`+
  `<label class="filetick"><input type="checkbox" name="local" ${suiteAPI.state.config?.remote?'disabled':suiteAPI.state.model?'checked':'disabled'}><span>同时用本机模型生成复核问题（云模型需在材料分析中手动运行）${sub(suiteAPI.state.model?'后台运行，先看自动摘要和原表对照。':'模型未连接，仍会生成摘要和规则核查。')}</span></label></div></div><div id="intakeStatus"></div>`,
  async(v,f)=>{
  const chosen=[i,...new FormData(f).getAll('partfile').map(Number).filter(j=>j!==i)]
@@ -147,29 +162,63 @@ function newSource(i){
  if(db.pool.some(p=>p.org===v.org.trim()&&p.name===v.name.trim()))throw Error('同名项目已经建档。请使用左侧补件复核。')
  if(incoming.some(t=>t.file.size>25*1024*1024))throw Error('单份材料须在 25 MB 以内。')
  if(incoming.some(t=>db.pool.some(p=>p.extras.some(z=>z.sha&&z.sha===t.sha))))throw Error('这些材料中有已归档的原件。请检查已有项目或取消重复勾选。')
- let n=db.nextNo||101+db.pool.length
- while([...db.pool,...db.board].some(x=>x.id==='MN-2026-'+n))n++
- if(n>999)throw Error('本年度三位项目编号已用完。')
  const track=+v.trl>3?'II':+v.trl?'I':'待核'
- let p={id:'MN-2026-'+n,name:v.name.trim(),org:v.org.trim(),short:v.org.trim().replace(/(?:有限责任公司|股份有限公司|有限公司)$/,'').slice(0,16)||v.org.trim(),code:v.code.trim().toUpperCase()||'待补充',lead:v.lead.trim()||'待补充',self:d.trl||'未识别',track,trl:+v.trl,q:Array(track==='II'?8:5).fill('?'),time:stamp(),source:'现场申报',verified:false,docs:[],extras:[],votes:[],history:[],feedback:'',bp:null}
- const submit=f.querySelector('button.primary')
- submit.disabled=true
+ let p={coordinator:v.coordinator.trim(),name:v.name.trim(),org:v.org.trim(),short:v.org.trim().replace(/(?:有限责任公司|股份有限公司|有限公司)$/,'').slice(0,16)||v.org.trim(),code:v.code.trim().toUpperCase()||'待补充',lead:v.lead.trim()||'待补充',self:d.trl||'未识别',track,trl:+v.trl,q:Array(track==='II'?8:5).fill('?'),time:stamp(),source:'现场申报',verified:false,docs:[],extras:[],votes:[],history:[],feedback:'',bp:null}
+ const submit=f.querySelector('button.primary'),msg=el('intakeStatus')
+ if(submit.disabled)return false
+ const lock=[...box.querySelectorAll('button,input,select')].filter(x=>!x.disabled)
+ const prevent=ev=>ev.preventDefault()
+ lock.forEach(x=>x.disabled=true)
+ box.addEventListener('cancel',prevent)
+ msg.setAttribute('role','status')
+ saving++
+ const practice=inDemo()
  try{
+ await saveQueue
+ if(saveError)throw Error('有其他更改尚未保存，请先处理保存提示。')
  for(const z of incoming){
  el('intakeStatus').textContent='正在归档 '+z.file.name
  const text=lineText(z.rows)
  if(text.length>800000)throw Error('文本过长，请拆分为较小的申报文件。')
- p.extras.push({upload:await storeOriginal(z.file),name:z.file.name,sha:z.sha,time:stamp(),text,rows:z.rows})
+ // Retrying the same submission reuses its uploaded originals.
+ z.uploadId??=await storeOriginal(z.file,'')
+ p.extras.push({upload:z.uploadId,name:z.file.name,sha:z.sha,time:stamp(),text,rows:z.rows})
  }
  analyzeFresh(p)
  audit(p,`${v.who} 受理 ${p.extras.length} 份原件，自动提取 ${p.measures.length} 个实测项，推荐 ${p.recommend.picks.length} 个工位。`)
- db.nextNo=n+1;db.pool.push(p);scopeId=p.id;current=db.pool.length-1;part=6;screen=5
- db.batch=`最近受理 ${p.id} · ${p.name}，已归入 ${p.extras.length} 份原件。`
+ msg.textContent='正在保存项目，请稍候…'
+ f.dataset.intakeKey??=crypto.randomUUID()
+ if(v.local)p.modelPending=true
+ await saveQueue
+ if(saveError)throw Error('请先处理其他未保存的修改。')
+ const saved=await suiteAPI.api('/project-intake',{project:p,practice,sourceMode:v.sourceMode||'contest',requestId:f.dataset.intakeKey},'')
+ const next=practice?saved.data?.practice:saved.data
+ const index=next?.pool?.findIndex(x=>x.id===saved.id&&x.intakeKey===f.dataset.intakeKey)
+ if(!(index>=0)||!Number.isSafeInteger(saved.revision))throw Error('未收到建档回执，请重试核对。')
+ Object.assign(workbooks,saved.data)
+ managerState.revision=saved.revision
+ db=practice?workbooks.practice:workbooks
+ current=index;p=db.pool[index];scopeId=p.id;part=6;screen=5
  staged=staged.filter(z=>!incoming.includes(z))
- if(v.openVerification)setTimeout(()=>{if(scopeId===p.id&&screen===5)toolPage(8)},0)
- if(v.local){p.modelPending=true;setTimeout(()=>autoCheck(p),40)}
+ }catch(err){
+ msg.setAttribute('role','alert')
+ msg.textContent=(err instanceof TypeError||err instanceof SyntaxError?'网络连接中断，未能确认保存结果。':err.message+' ')+'表单和已上传附件保留在本页，可直接重试。'
+ msg.style.color='#a63620'
+ submit.textContent='重试建档'
+ msg.scrollIntoView({block:'nearest'})
+ return false
+ }finally{
+ saving--
+ box.removeEventListener('cancel',prevent)
+ lock.forEach(x=>x.disabled=false)
+ }
+ // Acknowledge the server record before rendering it or doing any scoped reads.
+ box.close()
+ render()
+ toast('项目 '+p.id+' 已建档，已归入 '+p.extras.length+' 份材料。')
+ if(v.local&&p.modelPending)autoCheck(p)
  scrollTo(0,0)
- }finally{submit.disabled=false}
+ return false
  },'建立档案并生成初筛',true)
 }
 function detailsForFile(a){return `<details><summary>查看主件文字与表格</summary><pre>${e(lineText(a.rows).slice(0,30000))}</pre></details>`}

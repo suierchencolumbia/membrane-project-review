@@ -18,3 +18,18 @@ qcc-catalog.json
 backup-restore*/
 private/
 *.sqlite*
+
+# Local case libraries and generated submissions
+/data.js
+/cases.js
+/sources/
+/正式提交/
+/明天路演/
+/模拟验证材料_上传测试/
+/uploads/
+*.sqlite3*
+*.db
+*.db-wal
+*.db-shm
+*.mp4
+*.webm

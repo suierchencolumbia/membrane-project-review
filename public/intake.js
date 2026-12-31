@@ -15,7 +15,7 @@ function choose(cb,folder=false,accept='',multi=true){
 function intake(){
  modal('导入项目材料',`<p>选择申报书和随附的检测记录、回执。系统会先识别主体，再由你确认哪些文件归入同一个项目。</p><div class="actions">${prime('选择一个或多个文件','choose(importBatch)')}${btn('选择文件夹','choose(importBatch,true)')}</div>`+
  (staged.length?btn('继续核对 '+staged.length+' 份材料','batchResult([],[],true)'):'')+info('支持带文字的 PDF、Word、PPT、Excel、CSV、TXT 等。扫描件需先转成文字。建档后原件保存至当前工作台。外查需要单独授权。')+
- btn('载入演练项目','openDemo()'))
+ `<details><summary>核对赛事测试包</summary>系统已预载 6 项申报。重复导入不会覆盖现有档案。`+btn('重新核对预载 22 件','batchResult(Array.from({length:22},(_,i)=>i),[])')+'</details>')
 }
 let staged=[]
 async function importBatch(list){
@@ -57,6 +57,13 @@ function reportFile(){chooseProject('',12)}
 
 async function openDemo(){
  if(!allowSwitch())return
+ if(!inDemo()){
+  await saveQueue
+  if(saveError)return
+  db=workbooks.practice??={pool:[],board:[],review:{},batch:null,nextNo:1}
+  current=0;scopeId='';staged=[];go(0)
+ }
+ if(db.pool.length)return pick(0,7)
  const names=['01_水性阻隔膜项目BP.pptx','02_年度财务预测与生产底稿.xlsx','03_客户签收回执.txt','04_融资条款摘要.txt']
  const data=await Promise.all(names.map(async(name,i)=>{
  const res=await resource('/demo/'+i)

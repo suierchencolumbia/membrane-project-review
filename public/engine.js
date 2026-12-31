@@ -1,7 +1,7 @@
 const dims={I:['技术创新性','技术可行性','市场潜力','团队能力','验证必要性'],II:['技术指标与成熟度','工程化与产能方案','市场与客户验证','经济性与资金','团队与组织','知识产权与合规']}
 const weights={I:[20,30,25,15,10],II:[25,20,20,15,10,10]}
 const roles=['技术','产业','投资'],gates={Y:'通过',N:'否决','?':'待补充'},stages=['申报与初筛','立项评估','方案与立项','实施与管控','验收转化']
-const byFile=i=>Object.entries(files[i]?.rows||{}),jsonFile=i=>JSON.parse(Object.values(files[i].rows).join('\n')),tests=jsonFile(107),examples=jsonFile(110)
+const byFile=i=>Object.entries(files[i]?.rows||{}),jsonFile=i=>JSON.parse(Object.values(files[i].rows).join('\n')),tests=jsonFile(107)
 const keyOf=v=>v.评审角色||v.角色,stamp=()=>new Date().toLocaleString('zh-CN',{hour12:false})
 function score(track,votes=[]){
  const ds=dims[track],seen=new Set(),ids=new Set(),totals=[],scores=[]
@@ -37,23 +37,25 @@ const gear=byFile(27).map(([key,s])=>[key,...s.split(' ｜ ').slice(1)]).filter(
 const table=byFile(111).map(([key,v])=>[key,...v.split(' ｜ ')])
 const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
 function lamp(p){
- let d=p.real||p.forecast,days=d&&p.plan?Math.round((Date.parse(d)-Date.parse(p.plan))/86400000):null
+ let d=p.real||p.forecast,days=d&&p.plan?Math.round((Date.parse(d)-Date.parse(p.baseline||p.plan))/86400000):null
  let reason=p.flag==='卡点未解'||p.flag==='拟中止'?p.flag:days>14?'延迟超过 14 天':p.flag==='待协调'?'待协调':days>0?'节点顺延':days==null?'日期待补':'按期'
  return {days,reason,tone:['卡点未解','拟中止','延迟超过 14 天'].includes(reason)?'red':['待协调','节点顺延'].includes(reason)?'gold':days==null?'gray':'green'}
 }
 const stage=m=>m<=1?0:m<=3?1:m<=5?2:m<=10?3:4
-function seed(){return {pool:[],board:[],batch:null,review:{}}}
+function seed(){return {pool:[],board:[],batch:null,review:{},nextNo:101}}
 const snapshot='2026-12-25'
-let db=JSON.parse(globalThis.managerState?.body||'null')||seed()
+const workbooks=JSON.parse(globalThis.managerState?.body||'null')||seed()
+let db=workbooks
+const inDemo=()=>db!==workbooks
 let saveQueue=Promise.resolve(),saving=0,saveError=false
 if(typeof window!=='undefined')window.addEventListener('beforeunload',ev=>{if(saving||saveError){ev.preventDefault();ev.returnValue=''}})
 function save(){
- const data=structuredClone(db)
+ const data=structuredClone(workbooks)
  saving++
  saveQueue=saveQueue.then(async()=>{
   const r=await suiteAPI.api('/snapshot',{revision:managerState.revision,data})
   managerState.revision=r.revision;saveError=false
- }).catch(e=>{saveError=true;alert('本机保存失败。'+e.message)}).finally(()=>saving--)
+ }).catch(e=>{saveError=true;alert('工作台保存失败。'+e.message)}).finally(()=>saving--)
  return saveQueue
 }
 function audit(p,text){p.history.unshift(stamp()+' · '+text)}

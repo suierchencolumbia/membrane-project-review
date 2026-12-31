@@ -29,6 +29,11 @@ function inject({db,save,entries,managerState,projectData,check,value,one,settin
   const upload=actor==='经理'?b.upload:null
   if(upload)check(db.prepare('SELECT id FROM uploads WHERE id=?').get(upload),'原件不存在',400)
   const x={lane,name,text,upload:upload||null,...extract(text,lane,pid)}
+  if(b.receipt&&actor==='经理'){
+   const doc=entries(pid).find(z=>z.kind==='收件'&&z.id===Number(b.receipt))
+   check(doc&&doc.type===lanes[lane]&&!upload,'请核实原件和报告类别',400)
+   x.receipt=doc.id;x.originalName=doc.name
+  }
   return {id:record(pid,'跟进草稿',x,actor)}
  }
  async function action(obj,b){
@@ -60,7 +65,8 @@ function inject({db,save,entries,managerState,projectData,check,value,one,settin
   const ws=managerState()
   check(ws.revision===b.revision,'项目已由另一页面更新，请刷新后重新核对。',409)
   const body=ws.body?JSON.parse(ws.body):structuredClone(startData)
-  const board=body.board.find(x=>x.id===pid),target=board||body.pool.find(x=>x.id===pid)
+  const scope=pid.startsWith('DEMO-')?body.practice:body
+  const board=scope.board.find(x=>x.id===pid),target=board||scope.pool.find(x=>x.id===pid)
   const lane=d.lane,isTalk=lane==='talk',field=isTalk?'progress':lane==='tech'?'tr':'mr'
   const data={draft:d.id,who:value(b.who,60),result:value(b.result,2000),risk:b.risk?value(b.risk,1000):'',next:b.next?value(b.next,500):'',before:target[field]||'',oldStatus:target[lane]||''}
   if(!isTalk){

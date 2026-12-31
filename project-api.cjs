@@ -34,7 +34,7 @@ function filters(input,extra=[]){
 }
 function timing(row){
  const day=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)?Date.parse(x):NaN
- const diff=(day(row.real||row.forecast)-day(row.plan))/86400000
+ const diff=(day(row.real||row.forecast)-day(row.baseline||row.plan))/86400000
  const days=Number.isFinite(diff)?diff:null
  const light=['卡点未解','拟中止'].includes(row.flag)||days>14?'红':row.flag==='待协调'||days>0?'黄':days===null?'灰':'绿'
  return {deviation_days:days,warning_light:light}
@@ -46,8 +46,8 @@ function projects(ws){
  return [...rows.values()].map(({p,b})=>{
   const x=b||p,m=b?.m, stage=stages[m<=1?0:m<=3?1:m<=5?2:m<=10?3:b?4:0]
   const status=b?(b.flag||'未标注'):p.verified?'已复核建档':p.q?.includes('N')?'资格预筛存在否决':p.q?.includes('?')?'待补充复核':p.q?.length?'预筛通过待复核':'申报待初筛'
-  const n={project_id:x.id,project_code:x.id,credit_code:p?.code||b?.code||null,name:x.name,short_name:p?.short||b?.short||null,org:p?.org||b?.org||null,sector:p?.sector||b?.sector||null,leader:p?.lead||b?.lead||null,owner:b?.owner||p?.owner||null,project_stage:b?'M'+m:stage,business_stage:stage,progress_status:status,warning_light:b?timing(b).warning_light:null,track:p?.track||b?.track||null,trl:p?.trl??b?.trl??null,flag:b?.flag||null,verified:p?!!p.verified:null,summary:p?.summary||b?.summary||null,source_pool:b?'board':'pool',source_key:p?.key||b?.key||null}
-  return {p,b,n:{...n,project_manager:n.owner||n.leader}}
+  const n={project_id:x.id,project_code:x.id,credit_code:p?.code||b?.code||null,name:x.name,short_name:p?.short||b?.short||null,org:p?.org||b?.org||null,sector:p?.sector||b?.sector||null,leader:p?.lead||b?.lead||null,owner:b?.owner||p?.coordinator||p?.owner||null,project_stage:b?'M'+m:stage,business_stage:stage,progress_status:status,warning_light:b?timing(b).warning_light:null,track:p?.track||b?.track||null,trl:p?.trl??b?.trl??null,flag:b?.flag||null,verified:p?!!p.verified:null,summary:p?.summary||b?.summary||null,source_pool:b?'board':'pool',source_key:p?.key||b?.key||null}
+  return {p,b,n:{...n,project_manager:n.owner||null}}
  })
 }
 function match({p,b,n},f){
@@ -124,7 +124,7 @@ function todos(rows,entries,{type,status}){
  const rank={红:0,黄:1,灰:2,绿:3}
  return items.sort((a,b)=>(rank[a.project_warning_light]??4)-(rank[b.project_warning_light]??4)||a.project_id.localeCompare(b.project_id))
 }
-const fields=['text','name','dry_run','attachment','file']
+const fields=['revision','text','name','dry_run','attachment','file']
 function route(url){
  const pathname=url.split('?')[0]
  const dynamic=pathname.match(/^\/api\/v1\/projects\/([^/]+)\/(info|progress|minutes)$/)
@@ -132,7 +132,7 @@ function route(url){
  return {key:({'/api/v1/projects':'list','/api/v1/project/info':'info','/api/v1/project/progress':'progress','/api/v1/project/minutes':'minutes','/api/v1/todos':'todos','/api/v1/minutes/confirm':'confirm','/api/v1/health':'health','/openapi.json':'openapi'})[pathname]}
 }
 function create({managerState,startData,entries,ext}){
- return async (req,json)=>{
+ return async (req,json,actor='',staff='')=>{
   const {key,id}=route(req.url)
   if(!key)fail(404,'未找到接口')
   const method=['minutes','confirm'].includes(key)?'POST':'GET'
@@ -141,7 +141,7 @@ function create({managerState,startData,entries,ext}){
   const body=method==='POST'?await payload(req):{}, params=query(new URL(req.url,'http://localhost').searchParams)
   const file=key==='minutes'?await attachment(body.attachment??body.file):null
   const ws=managerState(),data=ws.body?JSON.parse(ws.body):startData
-  const rows=projects(data)
+  const rows=projects(data).filter(({p,b})=>!actor||(!b&&!staff)||(b?b.owner:p?.coordinator)===actor)
   if(key==='health')return json({ok:true,total:rows.length,workspace_revision:ws.revision,data_version:data.dataVersion??null})
   for(const k of Object.keys(body))if(Object.hasOwn(params,k))fail(400,`参数重复：${k}`)
   const input={...params,...body}
@@ -170,6 +170,7 @@ function create({managerState,startData,entries,ext}){
   if(key==='minutes'){
    if(body.attachment!=null&&body.file!=null)fail(400,'只允许提交一份附件')
    if(Object.hasOwn(params,'attachment')||Object.hasOwn(params,'file')||Object.hasOwn(params,'text'))fail(400,'请在请求体中提交纪要及附件')
+   if(Object.hasOwn(input,'revision')&&input.revision!==ws.revision)fail(409,'台账已更新，请刷新后重新核对。')
    const dry=Object.hasOwn(input,'dry_run')?bool(input.dry_run,'dry_run'):false
    if(input.text!==undefined&&(typeof input.text!=='string'||input.text.length>100000))fail(400,'text 必须为不超过 10 万字的文本')
    if(!input.text?.trim()&&!file)fail(400,'请提供纪要正文或附件')
@@ -183,7 +184,7 @@ function create({managerState,startData,entries,ext}){
    if(input.approved!==true||!Number.isSafeInteger(input.draft_id)||input.draft_id<1||!Number.isSafeInteger(input.revision))fail(400,'请通过 JSON 提供 approved: true、draft_id 和当前 workspace_revision（参数名 revision）')
    if(!feed.some(d=>d.id===input.draft_id&&d.lane==='talk'))fail(404,'未找到本项目的沟通草稿')
    const result=await ext.action({id:pid},{action:'accept',approved:true,draft:input.draft_id,revision:input.revision,who:input.who,result:input.result,risk:input.risk,next:input.next})
-   return json({status:'confirmed',project_id:pid,draft_id:input.draft_id,workspace_revision:result.revision})
+   return json({status:'confirmed',project_id:pid,draft_id:input.draft_id,workspace_revision:result.revision,updated:{progress:result.item.progress,history:result.item.history,board:result.board}})
   }
   const drafts=feed.map(d=>select(d,['id','lane','name','created','upload','result','risk','next','decision','resolved']))
   if(key==='info'){

@@ -2,8 +2,8 @@
 const el=id=>document.getElementById(id)
 const safe=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 if(location.hash.length>1){sessionStorage.setItem('access',location.hash.slice(1));history.replaceState(null,'','/')}
-async function resource(url){
- const res=await fetch(url,{headers:{...(scopeId?{'X-Project':scopeId}:{}),Authorization:'Bearer '+sessionStorage.getItem('access')}})
+async function resource(url,project=scopeId){
+ const res=await fetch(url,{headers:{...(project?{'X-Project':project}:{}),Authorization:'Bearer '+sessionStorage.getItem('access')}})
  if(!res.ok)throw Error((await res.json()).error||'未获得此资料的阅读权限')
  return res
 }
@@ -12,7 +12,7 @@ function fileSave(data,name){
 }
 let opened,zoom=1,reading=0,seq=0
 const srcName=i=>files[i].path.split('/').pop()
-const docTitle=i=>files[i]?.path||"资料"
+const docTitle=i=>window.documentNames?.[i]||srcName(i).replace(/\.\w+$/,'').slice(0,23)
 function letter(n){return n>=26?letter(Math.floor(n/26)-1)+String.fromCharCode(65+n%26):String.fromCharCode(65+n)}
 function gridDoc(rows,head,focus){
  const width=Math.max(...rows.map(t=>t[1].length))
@@ -96,20 +96,20 @@ function sourceLink(id,key='',name='',page=0){
 }
 
 
-async function storeOriginal(file){
- const result=await fetch('/original',{method:'POST',headers:{...(scopeId?{'X-Project':scopeId}:{}),Authorization:'Bearer '+sessionStorage.getItem('access')},body:file})
+async function storeOriginal(file,project=scopeId){
+ const result=await fetch('/original',{method:'POST',headers:{...(project?{'X-Project':project}:{}),Authorization:'Bearer '+sessionStorage.getItem('access')},body:file})
  const x=await result.json()
  if(!result.ok)throw Error(x.error)
  return x.id
 }
 function openExtra(n,i){const x=db.pool[n].extras[i];return previewExtra('/original/'+x.upload,x.name)}
-async function previewExtra(addr,name,mark){
+async function previewExtra(addr,name,mark,project=scopeId){
  const r=el('reader'),pid=++seq
  opened={name};zoom=1
  r.innerHTML=`<div class="rdhead row"><div><b>${safe(name)}</b><small>项目原件　·　Office 文件提供文字和数据预览，版式见下载原件</small></div><div class="push row"><button id="getextra" disabled>下载原件 ↓</button><button onclick="reader.close()">关闭 ×</button></div></div><div id="rbar" class="row"></div><div id="reading">正在打开…</div>`
  if(!r.open)r.showModal()
  try{
- const f=new File([await (await resource(addr)).blob()],name)
+ const f=new File([await (await resource(addr,project)).blob()],name)
  if(seq!==pid)return
  el('getextra').disabled=false;el('getextra').onclick=()=>fileSave(f,name)
  if(/\.pdf$/i.test(name)){

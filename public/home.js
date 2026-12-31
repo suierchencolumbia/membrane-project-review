@@ -2,7 +2,7 @@
 const rank=x=>['red','gold','gray','green'].indexOf(lamp(x).tone)
 function priority(b=db.board){return [...b].sort((x,y)=>rank(x)-rank(y)||Number(y.flag==='卡点未解')-Number(x.flag==='卡点未解')||lamp(y).days-lamp(x).days)}
 const gateText=v=>({M1:'配方可行性',M2:'指标是否达标',M3:'工艺放大',M4:'连续运行稳定性',无:'本环节无技术评审'})[v]||'待核实'
-const due=p=>p.derived?['204','206'].includes(p.id.slice(-3))&&p.applied?p.task:p.task.replace(/(\d+)\s*月\s*(\d+)\s*日/g,'$1 月 $2 日'):p.task
+const due=p=>p.task
 const lag=p=>{const a=lamp(p);return a.days==null?'请补日期':a.days===0?'进度无偏差':a.days<0?'提前 '+(-a.days)+' 天':'延后 '+a.days+' 天'}
 const stateWord=p=>p.fresh&&!p.verified?'待核资格':p.final?'已确认 '+p.final.grade:qualify(p)==='否决'?'建议 C · 暂缓':qualify(p)==='待补充'?'待补材料':!p.verified?'待核资格':grade(p)==='待评'?(p.votes.length?'已录 '+p.votes.length+'/3':'待评分'):label(p)
 const nextPart=p=>p.final?4:qualify(p)==='待补充'?3:!p.verified&&qualify(p)==='否决'?1:!p.verified?3:4
@@ -10,12 +10,12 @@ const actionTitle=p=>p.final?'查看结论':nextPart(p)===1?'核对疑点':quali
 function jumpInbox(i){go(1);filter=i;render()}
 function jumpBoard(i){go(2);filter=i;render()}
 function home(){
- const ps=db.pool,b=db.board,reds=b.filter(x=>rank(x)===0),gold=b.filter(x=>rank(x)===1),tasks=priority(b).filter(x=>rank(x)<3),wait=ps.filter(x=>intakeStage(x)===2)
- const stats=[['本批申报',ps.length,'个项目',ps.filter(p=>!p.verified).length+' 项待人工复核','go(1)',1],['待补材料',wait.length,'个项目','查看缺少哪些凭证','jumpInbox(2)',8],['验证服务',b.length,'个项目',`${b.filter(x=>rank(x)===3).length} 项按期或提前`,'go(2)',2],['需优先跟进',tasks.length,'个项目',chip(reds.length+' 红灯','red')+' '+chip(gold.length+' 黄灯','gold'),'jumpBoard(4)',11]]
- return cover('项目工作总览','查看新申报、跟进验证进度，优先处理试验中断和延期。',btn('载入演练项目','openDemo()')+(ps.length?btn('对外预览','preview()'):''))+(!ps.length?`<section class="panel gettingStarted"><h2>从一份新申报开始</h2><p>选择上方「载入演练项目」，核对四份虚构材料并建立档案，即可查看 BP、财务预测、客户回执和融资条款的交叉核查结果。</p></section>`:'')+`<div class="metrics">${stats.map(([n,num,u,s,act,i])=>`<button onclick="${act}"><small>${n}</small><i>${icon(i)}</i><div><b>${num}</b>${u}</div><div class="mtxt">${s}</div></button>`).join('')}</div>`+
- `<div class="maincols">${panel(row(h('本批初筛')+push(link('全部项目 →','go(1)')))+sub((ps.length>6?'最近 6 项　·　':'')+'点击项目查看摘要、原件、风险与后续动作。')+`<div class="hometable">`+tbl(['申报方 / 领域','首要核查事项','当前状态'],ps.slice(-6).map((p)=>tr([`<b>${p.id.slice(-3)}　${e(p.short)}</b>`+sub(e(p.sector)),e(p.final?.task||p.summary),chip(stateWord(p),tone(p))],`pick(${ps.indexOf(p)})`)).join(''))+'</div>')}
- ${panel(row(h('优先跟进')+push(link('预览提醒 →','reminders()')))+sub('先处理试验中断，再跟进延期与协调。')+tasks.slice(0,4).map(x=>`<button class="queue" onclick="manage(${b.indexOf(x)})"><i class="${lamp(x).tone}"></i><div><b>${e(x.name)}</b><div>${e(x.risk)}</div><small>${e(due(x))}</small></div>${chip(lamp(x).reason==='卡点未解'?'试验受阻':lag(x),lamp(x).tone)}</button>`).join('')+(!tasks.length?info('当前无预警'):''))}</div>`+
- panel(row(h('验证项目分布')+small('按业务阶段分组')+push(link('打开验证看板 →','go(2)')))+stageBand())
+ const ps=db.pool,b=center.myBoard(),reds=b.filter(x=>rank(x)===0),gold=b.filter(x=>rank(x)===1),tasks=priority(b).filter(x=>rank(x)<3),wait=ps.filter(x=>intakeStage(x)===2)
+ const stats=[['申报项目',ps.length,'个项目',ps.filter(p=>!p.verified).length+' 项待人工复核','go(1)',1],['待补材料',wait.length,'个项目','查看缺少哪些凭证','jumpInbox(2)',8],['在库验证',b.length,'个项目',`${b.filter(x=>rank(x)===3).length} 项按期或提前`,'go(2)',2],['需优先跟进',tasks.length,'个项目',chip(reds.length+' 红灯','red')+' '+chip(gold.length+' 黄灯','gold'),'jumpBoard(4)',11]]
+ return cover(inDemo()?'演练工作台':'项目工作总览',inDemo()?'独立演练，不影响中心的申请及验证台账。':'从申报材料到阶段评审，查看每个项目的进展、依据与下一步。',btn(inDemo()?'返回中心工作台':'打开演练项目',inDemo()?'leavePractice()':'openDemo()')+(ps.length?btn('对外预览','preview()'):''))+(!ps.length?`<section class="panel gettingStarted"><h2>从一份新申报开始</h2><p>选择上方「载入演练项目」，核对四份虚构材料并建立档案，即可查看 BP、财务预测、客户回执和融资条款的交叉核查结果。</p></section>`:'')+`<div class="metrics">${stats.map(([n,num,u,s,act,i])=>`<button onclick="${act}"><small>${n}</small><i>${icon(i)}</i><div><b>${num}</b>${u}</div><div class="mtxt">${s}</div></button>`).join('')}</div>`+
+ `<div class="maincols">${panel(row(h('申报初筛')+push(link('全部项目 →','go(1)')))+sub((ps.length>6?'最近 6 项　·　':'')+'点击项目查看摘要、原件、风险与后续动作。')+`<div class="hometable">`+tbl(['申报方 / 领域','首要核查事项','当前状态'],ps.slice(-6).map((p)=>tr([`<b>${p.id.slice(-3)}　${e(p.short)}</b>`+sub(e(p.sector)),e(p.final?.task||p.summary),chip(stateWord(p),tone(p))],`pick(${ps.indexOf(p)})`)).join(''))+'</div>')}
+ ${panel(row(h('在库项目 · 优先跟进')+push(link('全部 '+b.length+' 项 →','go(2)')))+sub('先处理试验中断，再跟进延期与协调。')+tasks.slice(0,4).map(x=>`<button class="queue" onclick="chooseProject('${x.id}',12)"><i class="${lamp(x).tone}"></i><div><b>${e(x.id.slice(-3))}　${e(x.name)}</b><div>${e(x.risk)}</div><small>${e(due(x))}</small></div>${chip(lamp(x).reason==='卡点未解'?'试验受阻':lag(x),lamp(x).tone)}</button>`).join('')+(!tasks.length?info('当前无预警'):''))}</div>`+
+ panel(row(h('验证项目分布')+small('按业务阶段分组')+push(link('打开验证看板 →','go(2)')))+stageBand())+recentWork()
 }
 
 function cover(title,desc,action){
@@ -89,11 +89,12 @@ function digest(i){
  small('原始材料和完整风险见初筛尽调评估单。评级与扶持以负责人确认为准。')+'</div>'
 }
 function printDigest(i){printDoc(digest(i),'申报摘要-'+db.pool[i].id)}
-function receivedProject(p){
+function receivedProject(p){return '<div id="crx">'+receiptList(p)+'</div>'}
+function receiptList(p){
  if(suiteAPI.state.pid!==p.id)return `<div class="actions">${btn('查看本项目线上收件与合同','toolPage(2)')}${link('刷新收件','refreshDocs()')}</div>`
  const docs=suiteAPI.state?.docs||[]
  return `<h3>线上收到的材料　${docs.length} 份</h3>`+(docs.length?docs.map(x=>`<button class="docitem" onclick="readSubmission(${x.id})"><i>${e(x.type)}</i><b>${e(x.name)}　·　第 ${x.version} 版</b><span>阅读 ↗</span></button>`).join(''):sub('申报方提交的文件将在此列出。'))+
- row(link('刷新收件','refreshDocs()')+link('发补件通知或核对合同 →','toolPage(2)'))+sub('线上来件需单独核对，原资格与评分不会自动改变。')
+ row(link('刷新收件','refreshDocs()')+link('登记材料或核对合同 →','toolPage(2)'))+sub('线上来件需单独核对，原资格与评分不会自动改变。')
 }
 async function readSubmission(id){
  const doc=suiteAPI.state.docs.find(x=>x.id===id)

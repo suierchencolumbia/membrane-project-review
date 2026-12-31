@@ -84,7 +84,8 @@ function create({files,profiles,entries,save,ext,provider,projectData}){
   }
  }
  const stamp=p=>createHash('sha256').update(JSON.stringify([p.id,p.org,p.code,p.extras?.map(x=>[x.upload,x.sha])])).digest('hex')
- const sample=p=>!!(p?.key||p?.id?.startsWith('DEMO-')||/模拟|演练|虚构|彩排|样例企业|^DEMO/i.test((p?.code||'')+' '+(p?.org||''))||restricted.has(norm(p?.org))||restricted.has(norm(p?.code)))
+ const sample=p=>!!(process.env.MJ_CONTEST==='1'||p?.sourceMode==='contest'||p?.key||
+  /模拟|虚构|彩排|演练|虚拟|脱敏|样例|测试集|黑客松|仅供比赛|赛事专用|\bDEMO\b/i.test([p?.name,p?.org,p?.code,...(p?.extras||[]).map(d=>d.name+' '+d.text)].join(' '))||p?.id?.startsWith('DEMO-')||/模拟|演练|虚构|彩排|样例企业|^DEMO/i.test((p?.code||'')+' '+(p?.org||''))||restricted.has(norm(p?.org))||restricted.has(norm(p?.code)))
  const isBlocked=obj=>sample(obj.p||obj.b)
  function local(p){
   const rows=files[p.reg]?.rows||{}
@@ -94,7 +95,8 @@ function create({files,profiles,entries,save,ext,provider,projectData}){
   const org=pair[1].match(/企业名称[：:\s]+([^\s|｜]+)/)?.[1]
   return {...registration([{企业名称:org,统一社会信用代码:code}],p),ref:p.reg,line:pair[0]}
  }
- const running=new Set()
+ const running=new Set(),queued=new Set()
+ let queue=Promise.resolve()
  function status(obj,a=entries(obj?.id)){
   if(!obj)return null
   const base=obj.p||obj.b,extra=a.find(x=>x.kind==='主体补录'&&x.org===base.org)
@@ -109,12 +111,13 @@ function create({files,profiles,entries,save,ext,provider,projectData}){
   }))
   const current=Object.values(parts).filter(Boolean).map(x=>x.id).join('-')||'local'
   const allReviews=a.filter(x=>x.kind==='主体复核')
-  return {version,supplement,org:p.org||'',code:p.code||'',blocked,parts,current,local:local(p),search:codeOk(p.code)?norm(p.code):String(p.org||'').trim(),busy:running.has(obj.id),older:rows.length-relevant.length,review:allReviews.find(x=>x.version===version&&x.current===current),history:allReviews.slice(0,8)}
+  const autoNote=a.find(x=>x.kind==='自动核查'&&x.version===version)?.message
+  return {autoNote,version,supplement,org:p.org||'',code:p.code||'',blocked,parts,current,local:local(p),search:codeOk(p.code)?norm(p.code):String(p.org||'').trim(),busy:running.has(obj.id)||queued.has(obj.id),older:rows.length-relevant.length,review:allReviews.find(x=>x.version===version&&x.current===current),history:allReviews.slice(0,8)}
  }
  async function run(obj,b){
   const s=status(obj),pid=obj.id
   if(s.version!==b.version||s.current!==b.current)throw error('项目、材料或核查记录已更新，请刷新后复核。',409)
-  if(running.has(pid))throw error('该项目正在查询，请稍后刷新。',409)
+  if(running.has(pid)||queued.has(pid))throw error('该项目正在查询，请稍后刷新。',409)
   if(b.action==='verifyFill'){
    if(!obj.p||s.blocked||codeOk(obj.p.code)||!s.org||b.approved!==true)throw error('当前项目不适用信用代码补录。',403)
    const code=norm(b.code),who=String(b.who||'').trim(),reason=String(b.reason||'').trim()
@@ -156,7 +159,7 @@ function create({files,profiles,entries,save,ext,provider,projectData}){
     }catch(e){
      const msg=e.status?e.message:'请求未完成。请先核对平台记录，再决定是否重试。'
      data={source:'企查查 · '+types[k][1],tool,args,name:s.search,body:msg}
-     verification={state:'error',title:'查询未完成',advice:msg};matched=false
+     verification={state:'error',title:'查询未完成',advice:msg};if(k==='company')matched=false
     }
     const id=save(pid,'外部核查','经理',{...data,version:s.version,module:k,verification,parent:k==='company'?null:parent,requestId:b.requestId})
     if(k==='company')parent=id
@@ -164,7 +167,34 @@ function create({files,profiles,entries,save,ext,provider,projectData}){
    return {attempted,skipped}
   }finally{running.delete(pid)}
  }
- return {run,status,isBlocked,restricted}
+ // The project has committed. Only the first successful intake can schedule calls.
+ function onIntake(pid,requestId){
+  const original=status(projectData(pid))
+  if(original.blocked||original.busy)return Promise.resolve()
+  queued.add(pid)
+  const next=queue.then(async()=>{
+   queued.delete(pid)
+   if(status(projectData(pid)).version!==original.version)return
+   return execute(pid,requestId)
+  })
+  queue=next.catch(()=>{});return next
+ }
+ async function execute(pid,requestId){
+  const obj=projectData(pid),s=status(obj)
+  if(obj.p?.sourceMode!=='real'||s.blocked||s.busy||s.current!=='local')return
+  const note=message=>save(pid,'自动核查','经理',{version:s.version,message})
+  if(!provider.status().configured)return note('企查查未配置，未外查。请检查接口设置。')
+  if(!codeOk(s.code)&&(!/公司|合作社|事务所|合伙企业|研究院|工厂/.test(s.org)||s.org.length<5))
+   return note('请先核实企业法定全称或补录信用代码。')
+  const modules=Object.keys(types).filter(k=>{try{return provider.list(k).some(t=>t.name===types[k][0])}catch{return false}})
+  if(!modules.includes('company'))return note('工商工具未授权，未调用司法和专利。请检查接口设置。')
+  try{
+   const res=await run(obj,{action:'verifyRun',version:s.version,current:s.current,modules,search:s.search,approved:true,authorize:'verify:'+modules.join(','),requestId:'auto-'+requestId})
+   const missing=Object.keys(types).filter(k=>!modules.includes(k)).map(k=>types[k][1])
+   note('自动核查已请求 '+res.attempted+' 项。'+(res.skipped.length?'主体未匹配或材料已变化，已停止后续核查。':'')+(missing.length?'未授权或未连接的工具有'+missing.join('、')+'。':''))
+  }catch{note('自动查询未完成。请先核对记录，避免重复扣费。')}
+ }
+ return {run,status,isBlocked,restricted,onIntake}
 }
 module.exports={create,registration,lineItems,types,codeOk,norm}
 

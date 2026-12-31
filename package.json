@@ -7,6 +7,6 @@
   },
   "scripts": {
     "start": "node --no-warnings server.cjs",
-    "test": "node --test cross.test.cjs extensions.test.cjs qcc.test.cjs verification.test.cjs project-api.test.cjs"
+    "test": "node --test cross.test.cjs extensions.test.cjs qcc.test.cjs verification.test.cjs project-api.test.cjs assistant.test.cjs"
   }
 }

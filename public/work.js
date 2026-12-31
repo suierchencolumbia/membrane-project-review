@@ -17,7 +17,8 @@ let s,page=0,topic=1,source=null,pending=false,timeout
 const modes={tech:'边部剥离力',money:'收入与产能',sales:'客户回执',finance:'融资口径',contract:'合同摘录',file:'材料核对'}
 function toast(t,ms=3900){$('msg').textContent=t;$('msg').hidden=false;clearTimeout(timeout);if(ms)timeout=setTimeout(()=>$('msg').hidden=true,ms)}
 async function api(url,data,id=scopeId){
- const r=await fetch(url,{method:data?'POST':'GET',headers:{...(id&&url!=='/snapshot'?{'X-Project':id}:{}),authorization:'Bearer '+sessionStorage.getItem('access'),'content-type':'application/json'},body:data?JSON.stringify(data):undefined})
+ const owner=window.center?.actor?.()
+ const r=await fetch(url,{method:data?'POST':'GET',headers:{...(owner?{'X-Board-Manager':encodeURIComponent(owner)}:{}),...(id&&url!=='/snapshot'?{'X-Project':id}:{}),authorization:'Bearer '+sessionStorage.getItem('access'),'content-type':'application/json'},body:data?JSON.stringify(data):undefined})
  if(!r.ok)throw Error((await r.json()).error||'请求未完成')
  return url.startsWith('/file/')?r.blob():r.json()
 }
@@ -48,13 +49,13 @@ function analysisPage(){
 
 function library(){
  const t=s.topics[topic]
- return hero('从原料看到最终客户','上游看材料来源，中游看工艺能否稳定放大，下游看谁愿意验证、谁愿意买。以下是行业路径，未确认具体企业的供货关系。')+
+ return hero('中心知识库 · 行业与产业链','上游看材料来源，中游看工艺能否稳定放大，下游看谁愿意验证、谁愿意买。以下是行业路径，未确认具体企业的供货关系。')+
  row(s.topics.map((x,i)=>button(x.name,'topic',i,i===topic?'on':'')).join(''))+
  cols(card(t.name+' · 产业链',`<div class="chain">${['上游原料','中游生产','下游应用'].map((n,i)=>`<div class="card">${small(n)}<b>${esc(t[['up','mid','down'][i]])}</b></div>`).join('')}</div>`+
- note(t.ask)+small('演练用行业分类')+
+ note(t.ask)+small('行业分类参考')+
  t.pages.map(x=>details('第 '+x.n+' 页 · '+x.text.split('\n')[2],pre(x.text))).join('')+
  '<h3>复核过的经验</h3>'+list(s.notes.filter(x=>x.topic===topic),x=>`<b>${esc(x.text)}</b>`+small(x.source+' · '+time(x.created)),'这一类还没有新增经验。')+
- form('note','加入本地知识库',area('text','适用条件与核验问题',320)+field('source','出处、页码或 DOI')+tick('已核对来源和适用范围'))+small('材料分析会按膜材方向检索最近三条匹配经验，仅作为参考问题。不会改写原件或自动训练模型。')),
+ form('note','加入中心共享知识库',area('text','适用条件与核验问题',320)+field('source','出处、页码或 DOI')+tick('已核对来源和适用范围'))+small('材料分析会按膜材方向检索最近三条匹配经验，仅作为参考问题。不会改写原件或自动训练模型。')),
  card('公开资料查询',small('只传下方固定的英文主题词或示例企业名。不会发送项目内容、附件或人员资料。')+
  '<h3>Crossref · 论文题录</h3>'+`<p>${esc(t.query)}</p>`+button('联网查论文','paper',topic,'primary')+
  '<h3>GLEIF · 法人识别编码</h3>'+row(s.orgs.map((n,i)=>button(n,'lei',i)).join(''))+
@@ -75,11 +76,11 @@ function proofCheck(x){
 }
 function materialPage(){
  const mgr=s.role==='经理'
- return (mgr?'<div class="actions"><button onclick="roleMenu(\'申请\')">打开本项目申报方入口 ↗</button></div>':'')+hero(mgr?'材料收件与合同档案':'提交申报与补充材料',mgr?'同名材料保留多个版本。合同可以提取期限与交付条款，专利可留存权属和许可凭证。':'上传后由中心核对。只显示本账号提交的文件及中心发来的通知。')+
- cols(card('提交新材料',form('upload','提交并留档',select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录'])+'<label>有文字的 PDF、DOCX、PPTX 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.txt"></label>'+tick('仅提交赛事模拟资料，不含真实配方或个人敏感信息'))+
+ return hero(mgr?'材料登记与合同档案':'登记材料',mgr?'同名材料保留多个版本。合同可以提取期限与交付条款，专利可留存权属和许可凭证。':'可以主动登记已有资料，无需等待中心通知。这里只显示本项目的通知和你提交的文件。')+
+ cols(card(mgr?'登记材料':'上传项目文件',form('upload','登记材料',(!mgr&&s.requests.some(x=>!x.closed)?'<label>关联通知（可选）<select name="target"><option value="0">主动登记 · 不关联通知</option>'+s.requests.filter(x=>!x.closed).map(x=>'<option value="'+x.id+'">'+esc(x.text)+'</option>').join('')+'</select></label>':'')+select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录','技术报告','市场报告','任务书','整改说明','验收材料','其他'])+'<label>有文字的 PDF、Word、PPT、Excel、CSV 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"></label>'+tick('已核对项目归属和提交权限，文件不含未经授权的敏感信息'))+
  (mgr?'<h3>向申报方发出补件要求</h3>'+form('request','记录补件通知',area('text','需补交的材料')+field('until','截止日期','','date')):'')+
- '<h3>补件通知</h3>'+list(s.requests,x=>small('截至 '+x.until)+esc(x.text),'暂时没有补件要求。')),
- card(mgr?'项目文件 · 归档记录':'我的提交记录',list(s.docs,x=>badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+x.owner+'　'+Math.ceil(x.size/1024)+' KB')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
+ '<h3>补件通知</h3>'+list(s.requests,x=>small((x.closed?'已处理 · ':s.docs.some(d=>d.target===x.id)?'已登记，待核对 · ':'待提交 · ')+'截至 '+x.until)+esc(x.text),'暂时没有补件要求。')),
+ card(mgr?'项目文件 · 归档记录':'我的提交记录',list(s.docs,x=>badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+x.owner+'　'+Math.ceil(x.size/1024)+' KB')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr&&['技术报告','市场报告'].includes(x.type)?'<button type="button" onclick="center.reportFromDoc('+x.id+')">提取'+x.type+'草稿</button>':'')+(mgr&&selectedPool()&&!selectedBoard()?'<button onclick="center.merge('+x.id+')" type="button">归入初筛复核</button>':'')+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
  (mgr?details('解析文字与文件指纹',small('SHA-256　'+x.sha)+pre(x.text))+proofCheck(x):''),
  '尚未收件。')+(mgr?note('解析文本由提交端提供，请最终复核原件。模型读取至多 40 个片段、约 3400 字，可能遗漏条款。这里不办理电子签约或专利权属认证。'):'')))
 }
@@ -140,13 +141,13 @@ function votesPage(){
  const r=s.result
  const progress=s.gate?row(badge(modeName(s.mode))+' '+badge(s.count+' / 3 已交',s.count<3)+button('刷新进度','reload'))+
  namesByRole.map(n=>`<div class="line row">${n}评审　${s.submitted.includes(n)?'已提交':'等待提交'}<button class="evi spacer" onclick="suiteAPI.managerPreview(${namesByRole.indexOf(n)})">预览所见</button></div>`).join('')+
- `<div class="actions"><button class="primary" onclick="roleMenu('review')">打开本轮三方入口 ↗</button></div>`+small('每个入口仅限此项目、本轮及指定身份。请单独提供给对应人员。')+
+ small('每个入口仅限此项目、本轮及指定身份。请单独提供给对应人员。')+
  (s.mode==='consult'?list(s.opinions,(x,i)=>`<b>${esc(x.role)}意见</b>`+pre(x.note)+extrasUI.btn('提炼经验','consult',i),'尚未收到会阅意见。'):
- r?.totals?note(`建议 ${r.result}　均分 ${r.avg.toFixed(2)}　极差 ${r.range.toFixed(2)}`)+(s.canSync?'<button class="primary" onclick="syncBallots()">取回本项目三票</button> ':small('请回到项目档案核对当前评分和资格状态。'))+button('另存选票 JSON','votes')+extrasUI.compare(s.dims,s.ballots,true):note('收齐三票后再显示具体评分。'))+
+ r?.totals?note(`建议 ${r.result}　均分 ${r.avg.toFixed(2)}　极差 ${r.range.toFixed(2)}`)+(s.canSync?'<small>可在上方取回三票，写入当前项目档案。</small>':small('请回到项目档案核对当前评分和资格状态。'))+button('另存选票 JSON','votes')+extrasUI.compare(s.dims,s.ballots,true):note('收齐三票后再显示具体评分。'))+
  (s.count?'':details('补充本轮说明',form('brief','保存补充说明',area('text','首份意见提交后停止补充',1200)))):
  note('本项目还没有送评。左侧确认后，将生成三个专属入口。')+small('原始卷宗、未勾选的附件、其他项目和内部分析不会进入送评页。')
  return `<div class="pagehead"><div><h1>三方评审</h1>${small('先选送评范围，再用各自的入口独立提交。仅限当前项目。')}</div><button onclick="toolPage(2)">管理本项目材料</button></div>`+
- cols(card(s.gate?'送评单 '+s.round:'准备送评',s.gate?`<h3>已送给技术、产业、投资三方</h3>`+pre(s.reason)+s.briefs.map(x=>note(x.text)).join('')+`<h3>本轮已开放 ${s.items.length} 份原件</h3>`+s.items.map(x=>reviewFile(x)).join('')+details('开启新一轮送评',note('此前的入口将失效，既有记录留档。')+prepareForm()):prepareForm()),
+ cols(card(s.gate?'送评单 '+s.round:'准备送评',s.gate?`<h3>已生成三方入口，请分别分享</h3>`+pre(s.reason)+s.briefs.map(x=>note(x.text)).join('')+`<h3>本轮已开放 ${s.items.length} 份原件</h3>`+s.items.map(x=>reviewFile(x)).join('')+details('开启新一轮送评',note('此前的入口将失效，既有记录留档。')+prepareForm()):prepareForm()),
  card('本轮进度',progress+(s.history.length?details('历史送评单',list(s.history,x=>`<b>送评单 ${x.id}　${modeName(x.mode)}</b>`+small(time(x.created)+'　共 '+x.returned.length+' 人提交')+pre(x.reason)+small(x.items.map(y=>y.name).join('、'))+(x.ballots?.length?extrasUI.compare(Object.keys(x.ballots[0].单项分),x.ballots):''))):'')))
 }
 function managerPreview(i,draft=false){
@@ -180,6 +181,7 @@ function render(){
  $('who').textContent=s.name
  const mgr=s.role==='经理'
  $('app').innerHTML=mgr?pages[page]():s.role==='申请'?materialPage():s.role==='资方'?sharing():votesPage()
+ if(mgr&&page===3)el('suite').insertAdjacentHTML('afterbegin',center.reviewSteps(s))
  if(mgr&&page===0&&!s.model)$('app').querySelectorAll('[data-op=focus],[data-op=model],[data-op=doc],[data-op=analyzescope]').forEach(b=>{b.disabled=true;b.title='需先配置分析模型'})
  if(namesByRole.includes(s.role))inspectAssigned(el('suite'),s.role,s.items)
 }
@@ -254,5 +256,23 @@ setInterval(async()=>{if(s?.role==='资方'){try{await load()}catch{$('app').tex
 
 
 
+// Refresh arrivals on return to a project. Do not discard an in-progress form.
+let checking=false
+async function arrivals(){
+ if(checking||document.hidden||pending||dirty||s?.role!=='经理'||!s.pid||scopeId!==s.pid||el('suite').hidden||el('reader').open||el('box').open||![2,3].includes(page))return
+ const old=s,num=navigation
+ try{
+  checking=true
+  const counts=(await api('/activity'))[s.pid]
+  if(!counts||old!==s||num!==navigation||dirty||pending||el('box').open||el('reader').open)return
+  if(page===3&&old.gate&&counts.count!==old.count||page===2&&counts.docs!==old.docs.length){
+   const fresh=await api('/state')
+   if(old!==s||num!==navigation||dirty||pending||el('box').open||el('reader').open||fresh.pid!==scopeId)return
+   s=fresh;render();toast(page===3?'已同步三方提交进度':'已收到新材料')
+  }
+ }catch{}finally{checking=false}
+}
+window.addEventListener('focus',arrivals)
+setInterval(arrivals,15000)
 return {managerPreview,get busy(){return pending},get state(){return s},async update(){const seq=navigation,d=await api('/state');if(seq===navigation)s=d;return d},api,show(i,seq){page=i;return load(seq)},render,analysisCard}
 })()

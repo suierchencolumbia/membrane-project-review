@@ -4,26 +4,40 @@ const esc=safe,stamp=t=>new Date(t).toLocaleString('zh-CN',{hour12:false})
 let busy=false
 const buttons={company:'工商登记',risk:'司法裁判文书',ipr:'有效专利'}
 const ids={company:'get_company_registration_info',risk:'get_judicial_documents',ipr:'get_patent_info'}
-const summary=p=>`<div class="v-short"><div><b>企业核查</b>　<span class="v-short-info">正在读取核查记录…</span></div><button type="button" onclick="toolPage(8)">进入企业核查 →</button></div>`
-async function loadSummary(p){
- const el=document.querySelector('.v-short-info')
- if(!el)return
+const summary=p=>`<details class="embedded-check" id="v-inline"><summary><b>企业核查</b><span class="v-short-info" role="status">读取核查记录中…</span><span>查看依据 ↓</span></summary><div id="v-content"></div></details>`
+function open(){
+ if(!selectedPool())return toolPage(8)
+ if(screen!==5)pick(db.pool.indexOf(selectedPool()),6)
+ const block=document.getElementById('v-inline')
+ if(block){block.open=true;block.scrollIntoView({block:'start'})}
+}
+async function loadSummary(p,expand=false){
+ const block=document.getElementById('v-inline')
+ if(!block||!p)return
+ const el=block.querySelector('.v-short-info'),target=block.querySelector('#v-content')
+ const current=()=>scopeId===p.id&&block.isConnected&&screen===5
  try{
   await saveQueue
-  const x=await suiteAPI.api('/verification',null,p.id)
-  const basis=x.parts.company||x.local
-  if(el.isConnected)el.textContent=[x.blocked?'仅本地样例':x.parts.company?'企查查':'尚未外查',basis?.title,x.review?.decision||(basis?'待人工复核':'可核对申报单位与信用代码')].filter(Boolean).join(' · ')
- }catch{el.textContent='未能读取，请刷新核对'}
+  if(!current())return
+  const st=await suiteAPI.update()
+  if(!current()||st.pid!==p.id)return
+  const x=st.verification,basis=x.parts.company||x.local
+  const state=k=>x.parts[k]?.state==='error'?'未完成':x.parts[k]?'已返回':'未查'
+  el.textContent=[x.blocked?'本地核查 · 未外发':x.busy?'企查查 MCP 查询中…':basis?'企查查 MCP':x.autoNote||'尚未外查',basis?.title||(x.blocked?'无匹配底档，待补证':''),!x.blocked&&basis?'司法'+state('risk')+' / 专利'+state('ipr'):'',x.review?.decision||(basis?'待人工复核':'')].filter(Boolean).join('　')
+  target.innerHTML=panel(st,true)
+  if(expand)block.open=true
+  if(x.busy)setTimeout(()=>{if(current())loadSummary(p)},2200)
+ }catch{if(current()){el.textContent='记录读取失败';target.innerHTML='<button type="button" onclick="verifyUI.loadSummary(selectedPool())">重新读取</button>'}}
 }
 const label=(text,kind='')=>`<span class="v-label ${kind}">${esc(text)}</span>`
-function panel(s){
+function panel(s,embedded=false){
  const x=s.verification
  if(!x)return ''
  const {parts,review,blocked}=x,p=selectedPool(),remote=parts.company,reg=remote||x.local
  const ready=s.qcc?.modules||[]
  const stages=[
  ['申报主体',x.org?'已提取':'待补充',!!x.org],
- ['工商核对',reg?.title||(blocked?'待核底档':'待查询'),reg?.state==='match'],
+ ['工商核对',reg?.title||(blocked?(reg?'待核底档':'无匹配底档'):'待查询'),reg?.state==='match'],
  ['司法与专利',blocked?'仅看本地底档':[parts.risk,parts.ipr].filter(t=>t&&t.state!=='error').length+' / 2 已返回',!!(parts.risk&&parts.ipr&&parts.risk.state!=='error'&&parts.ipr.state!=='error')],
  ['人工复核',review?.decision||'待确认',review?.decision==='核对完成']]
  const val=(k,fallback)=>esc(x[k]||fallback)
@@ -42,22 +56,22 @@ function panel(s){
   const t=parts[k]
   return t?`<div class="v-evidence"><div class="v-top"><h3>${buttons[k]}</h3>${label(t.title)}<small>${esc(stamp(t.created))}</small></div><p>${esc(t.advice)}</p>${t.patents?.length?'<p>申报材料提及　'+esc(t.patents.join('、'))+'</p>':''}${(t.items||[]).map(r=>`<div class="v-item"><b>${esc([r.ref,r.title].filter(Boolean).join(' · '))}</b><small>${esc([r.who,r.issue,r.ownerCheck,r.referenced?'申报材料中有同号记录':''].filter(Boolean).join('　')||'需展开原始结果核对')}</small></div>`).join('')}</div>`:''
  }).join('')
- const chooser=blocked||!p?`<div class="v-sample"><b>${blocked?'当前使用本地样例':'本项目只有在库台账'}</b>　${blocked?'赛事及演练项目不外发。下方可比对已有底档，或回档案查看核查依据。':'请先从申报材料建立可核对的企业档案。'} <button type="button" data-v="detail">查看项目档案 →</button></div>`:
- `<form id="v-query"><div class="v-top"><h3>企查查 · 按项目核查</h3><small>先查工商。名称和代码同时一致后，才继续已勾选的司法或专利查询。</small></div>
+ const chooser=blocked||!p?`<div class="v-sample"><b>${blocked?(p?.fresh?'模拟项目已建档，未向企查查发送资料':'本项目仅比对本地底档'):'本项目只有在库台账'}</b>　${blocked?'模拟或演练材料仅供内部核对。可返回项目摘要查看交叉核验结果。真实企业需核实主体并确认授权后才能外查。':'请先从申报材料建立可核对的企业档案。'} ${embedded?'':'<button type="button" data-v="detail">查看项目档案 →</button>'}</div>`:
+ `<form id="v-query"><div class="v-top"><h3>企查查 MCP · 按项目核查</h3><small>先查工商。名称和代码同时一致后，才继续已勾选的司法或专利查询。</small></div>
  <div class="v-opts">${checks}</div>
  <div class="v-top"><span>仅发送检索词　<b>${esc(x.search)}</b></span><small>不会发送 BP 原件、配方或联系人</small></div>
  ${!s.qcc?.configured?'<p>请到「接口设置」配置企查查后验证授权。也可直接使用下方免费来源。</p>':!/^([A-Z0-9]{18})$/.test(x.code)?'<p>代码不全，本次只按名称查工商。补齐申报代码前，不能自动归属司法与专利。</p>':''}
  <div class="v-top"><label class="ack"><input name="agree" type="checkbox" required> 我已核实主体和公开查询权限，同意本次所选调用可能扣积分。</label><button class="primary" ${x.busy||!s.qcc?.configured?'disabled':''}>${x.busy?'查询中，请稍后刷新':'确认并查询企查查'}</button></div></form>`
- return `<section class="extcard v-flow"><div class="v-top"><h2>企业主体核查</h2>${label(blocked?'离线样例':remote?'已有外查记录':'尚未查询企查查')}<button type="button" data-v="detail">返回项目摘要</button></div>
+ return `<section class="extcard v-flow"><div class="v-top"><h2>企业主体核查</h2>${label(blocked?'仅内部核对':remote?'已有外查记录':'尚未查询企查查')}${embedded?'<button type="button" onclick="toolPage(8)">核查记录与公开来源</button>':'<button type="button" data-v="detail">返回项目摘要</button>'}</div>
  <div class="v-stages">${stages.map(([n,t,done],i)=>`<div class="${done?'good':''}"><i>${done?'✓':i+1}</i><div><b>${n}</b><small>${esc(t)}</small></div></div>`).join('')}</div>
  <div class="v-id"><div>申报单位<b>${val('org','未登记')}</b></div><div>统一社会信用代码<b>${val('code','待补充')}</b></div><div>材料来源<b>${esc(p?.extras?.[0]?.name||p?.source||'中心台账')}</b></div></div>
  ${x.older?'<p class="xalert">材料已变动，旧查询仅供追溯。请重新核对当前资料。</p>':''}
  ${x.supplement?`<small>核查使用补录代码，保留原申报值。依据　${esc(x.supplement.reason)} · ${esc(x.supplement.who)}</small>`:''}
  ${p&&!blocked&&!/^[A-Z0-9]{18}$/.test(p.code)?'<button type="button" data-v="fill">补录申报信用代码</button>':''}
- ${chooser}<p id="v-notice" role="status"></p>${compare}${extras}
- <div class="v-conclude"><div class="v-top"><b>人工复核</b>${label(review?.decision||'待确认',review?.decision==='核对完成'?'match':'')}<small>仅保存到当前项目，不改变资格、评级或看板灯色。</small><button type="button" data-v="review">记录复核意见</button></div>
+ ${x.autoNote?'<p>'+esc(x.autoNote)+'</p>':''}${x.busy?'<p>正在核查，结果自动更新。</p>':blocked?chooser:`<details><summary>补查或重试 · 可能扣积分</summary>${chooser}</details>`}<p id="v-notice" role="status"></p>${compare}${extras}
+ ${x.busy?'':`<div class="v-conclude"><div class="v-top"><b>人工复核</b>${label(review?.decision||'待确认',review?.decision==='核对完成'?'match':'')}<small>仅保存到当前项目，不改变资格、评级或看板灯色。</small><button type="button" data-v="review">记录复核意见</button></div>
  ${review?`<p>${esc(review.who)} · ${esc(stamp(review.created))}　${esc(review.reason)} ${review.draft?'<button type="button" data-v="timeline">查看待补证草稿 →</button>':''}</p>`:''}
- ${x.history?.length?'<details><summary>查看复核留痕 · '+x.history.length+'</summary>'+x.history.map(r=>`<p>${esc(stamp(r.created))} · ${esc(r.who)} · ${esc(r.decision)}　${esc(r.reason)}</p>`).join('')+'</details>':''}</div></section>`
+ ${x.history?.length?'<details><summary>查看复核留痕 · '+x.history.length+'</summary>'+x.history.map(r=>`<p>${esc(stamp(r.created))} · ${esc(r.who)} · ${esc(r.decision)}　${esc(r.reason)}</p>`).join('')+'</details>':''}</div>`}</section>`
 }
 async function post(payload,notice){
  if(busy)return
@@ -74,8 +88,8 @@ async function post(payload,notice){
   if(scopeId!==pid)return
   if(action!=='verifyRun')document.getElementById('box').close()
   dirty=false
-  await suiteAPI.update()
-  suiteAPI.render()
+  if(screen===5)await loadSummary(selectedPool(),true)
+  else{await suiteAPI.update();if(scopeId!==pid)return;suiteAPI.render()}
   const result=document.getElementById('v-notice')
   if(result)result.textContent=action==='verifyFill'?'已补录。请在核对后重新发起工商核查。':action==='verifyReview'?'已保存复核意见。':`已发起 ${r.attempted} 次查询。${r.skipped?.length?'本次跳过 '+r.skipped.map(k=>buttons[k]).join('、')+'，请先核对前置结果。':''}详见下方字段对照和项目查询记录。`
   if(action==='verifyRun')result?.scrollIntoView({block:'center'})
@@ -118,6 +132,6 @@ document.addEventListener('submit',e=>{
  if(!confirm(`${x.org}\n检索词　${x.search}\n${modules.map(k=>buttons[k]).join('、')}，最多 ${modules.length} 次，可能消耗积分。仅授权本次查询？`))return
  post({action:'verifyRun',modules,authorize:'verify:'+modules.join(','),search:x.search,requestId:crypto.randomUUID()},'v-notice')
 },true)
-return {panel,summary,loadSummary,ids,get busy(){return busy}}
+return {panel,open,summary,loadSummary,ids,get busy(){return busy}}
 })()
 

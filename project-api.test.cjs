@@ -44,6 +44,7 @@ test('经理 REST：真实 HTTP、项目筛选、草稿隔离和原件原子归�
  assert.equal((await progress()).focus.coordination_needed,'协调测试')
  const minutes='/api/v1/project/minutes', attachment={name:'纪要.txt',base64:Buffer.from('下周安排验证').toString('base64')}
  const before=counts()
+ await call(minutes,{data:{id:a,text:'旧版草稿',revision:99},status:409})
  for(const dry_run of [true,'true'])assert.equal((await call(minutes,{data:{id:a,dry_run,attachment}})).status,'dry_run')
  await call(minutes,{data:{id:a,dry_run:'maybe',attachment},status:400})
  await call(minutes,{data:{id:a,dry_run:true,text:`涉及其他项目 ${b}`,attachment},status:400})
