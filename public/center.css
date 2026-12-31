@@ -123,3 +123,37 @@ body.c12{--rail:0px;--gutter:clamp(22px,3.5vw,86px);--mut:#59718b;--blue:#075bc9
  #print .sheet .crossPrint .crossCard{padding:3px 0}
  #print .sheet .crossPrint .crossCard p{margin:3px 0}
 }
+
+/* Phase review and project exchange */
+#xlogin .login-modes{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#xlogin .login-modes button{grid-column:span 2;margin:0;padding:10px 3px}
+#xlogin .login-modes button:nth-child(-n+2){grid-column:span 3}
+#xlogin .login-modes button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #165bca}
+.welcome-form{padding:46px 36px}
+.ms{color:#14335a;overflow-wrap:anywhere}
+.ms h1,.ms h2,.ms p{margin:0 0 8px}
+.ms p,.ms-hint{color:#506b89;line-height:1.7}
+.ms-hint,.ms-scores,.ms-fix,.ms-roles>div,.vr-part{padding:12px 16px;border-radius:10px;background:#f1f6ff;margin:10px 0}
+.ms-roles,.ms-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ms-roles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ms-panel,.ms-fold{padding:18px 22px;margin:14px 0;background:white;border:1px solid #d9e4f2;border-radius:15px}
+.ms .ms-panel article{border-top:1px solid #dce7f4;padding:15px 0 6px}
+.ms .ms-fold summary{color:#134b9f;cursor:pointer;font-size:15px;font-weight:650}
+.ms .ms-actions{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.ms .ms-actions>.ms-fold{flex:1 1 300px;margin:12px 0}
+.ms .ms-actions>.ms-fold[open]{flex-basis:100%}
+.ms .ms-actions>.ms-fold:first-child{border-color:#9cc2f6}
+.ms-panel .ms-fold{padding:12px 14px;margin:8px 0;background:#f9fbfe}
+.ms .ms-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.ms form label,.vr-part label{display:block;margin:12px 0;font-weight:550}
+.ms form input:not([type=checkbox]):not([type=hidden]),.ms form select,.ms form textarea{display:block;margin:6px 0;width:100%;min-width:0;padding:10px;background:white;color:#15325b;font-weight:400;border:1px solid #c9d9ef;border-radius:8px}
+.ms .ms-badge{background:#e7f2fc;border-radius:7px;padding:4px 9px;color:#185495}
+.ms-line{display:grid;grid-template-columns:minmax(115px,21%) 1fr;gap:12px;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 0;border-bottom:1px solid #e1eaf5;line-height:1.6}
+.ms .ms-head p{margin:6px 0 0}
+.ms button:disabled{opacity:.55}
+#suite .ms{background:transparent;padding:0;border:0}
+.ms a,.ms form input[type=checkbox],.vr-part input[type=checkbox]{width:auto}
+.vr-part pre{max-height:95px}
+.vr-part:has(input[type=checkbox]:not(:checked)){background:#f6f8fb}
+@media(max-width:760px){.ms .ms-grid,.ms .ms-roles{grid-template-columns:1fr;gap:0}.welcome-form{padding:28px 18px}.ms-line{grid-template-columns:1fr;gap:3px}.ms .ms-panel{padding:14px}}
+@media print{.ms-print .ms-line{display:grid;grid-template-columns:24% 1fr;border-bottom:1px solid #ccd9ec;font-size:10pt;line-height:1.5;break-inside:avoid;padding:5px 0}.ms-print p{margin-top:24px}.ms-print{overflow:visible!important;height:auto!important}}

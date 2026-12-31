@@ -26,8 +26,8 @@ function boardDetail(){
  const b=selectedBoard(),i=db.board.indexOf(b)
  return `<div class="pagehead">${title('在库项目档案')}${row(btn('跟进与报告','toolPage(6)')+btn('回验证看板','go(2)')+prime('更新进展',`manage(${i})`))}</div>`+
  `<div class="grid">${panel(h(e(b.job))+small(`${stages[stage(b.m)]}　·　${gateText(b.gate)}　·　${e(b.owner)}`)+info(e(b.task))+
- tbl(['事项','当前情况'],[['进度',lag(b)],['本周',b.progress],['指标',b.metrics],['风险',b.risk],['协调',b.need],['技术报告',b.tech+' '+(b.tr||'')],['市场报告',b.market+' '+(b.mr||'')]].map(([l,v])=>tr([l,e(v||'暂无记录')])).join(''))+
- '<h3>跟进记录</h3>'+(timelineLog(b)||info('暂无新增记录')))}<div>${panel(h('本项目资料')+projectDocs(null,b)+row(btn('设备与底档','go(3)')+btn('三方评审','toolPage(3)')+btn('合同与补件','toolPage(2)')))}</div></div>`
+ tbl(['事项','当前情况'],[['进度',lag(b)],['本周',b.progress],['指标',b.metrics],['风险',b.risk],['协调',b.need],['技术验证',b.tech+' '+(b.tr||'')],['市场验证',b.market+' '+(b.mr||'')]].map(([l,v])=>tr([l,e(v||'暂无记录')])).join(''))+
+ '<h3>跟进记录</h3>'+(timelineLog(b)||info('暂无新增记录')))}<div>${panel(h('本项目资料')+projectDocs(null,b)+row(btn('设备与底档','go(3)')+btn('阶段评估','toolPage(3)')+btn('合同与补件','toolPage(2)')))}</div></div>`
 }
 function projectDocs(p,b){
  return (p?fileBlock(p):'')+

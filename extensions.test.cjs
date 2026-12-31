@@ -90,5 +90,50 @@ test('独立数据库检查项目权限、跟进、企业 Agent 与三方盲评'
  const x=await go('/state')
  assert.equal(x.result.result,'待复议');assert.equal(x.ballots.length,3)
  assert.equal(x.ballots[0].逐项依据.技术创新性.位置,'第1项')
+ // The applicant can only retrieve items explicitly shared by the manager.
+ const portal=(await go('/roles',null,token,other)).find(r=>r.role==='申请').url.split('#')[1]
+ const manage=(data,status=200)=>go('/action',data,token,other,status)
+ const state=()=>go('/state',null,token,other)
+ const applicant=()=>go('/state',null,portal,other)
+ await manage({action:'upload',type:'任务书',name:'task.txt',text:board.task,data:Buffer.from(board.task).toString('base64')})
+ const doc=(await state()).docs[0].id
+ assert.equal((await applicant()).docs.length,0)
+ await go('/file/'+doc,null,portal,other,403)
+ await manage({action:'sendDocument',doc,checked:true})
+ assert.equal((await applicant()).docs[0].id,doc)
+ await manage({action:'withdrawDocument',doc,checked:true})
+ await go('/file/'+doc,null,portal,other,403)
+ const input=await manage({action:'draft',lane:'report',name:'验证报告',text:board.tr+'\n'+board.mr})
+ const edit=await manage({action:'accept',draft:input.id,who:p.name,approved:true,revision:2,include_tech:'on',tech:board.tr,techStatus:'已归档'})
+ assert.equal(edit.item.mr,board.mr)
+ const day=new Date().toISOString().slice(0,10)
+ const start={action:'gate',mode:'stage',node:board.gate,report:board.task,reported:day,criteria:board.task,checked:true,reason:board.task,items:[]}
+ await go('/action',{...start,round:x.round},token,id,409)
+ await manage(start)
+ const {round}=await state()
+ const finish={action:'stageConfirm',round,checked:true,previous:0,result:'有条件通过',route:'整改后复评',technical:board.tr,market:board.mr,comment:board.task,reviewed:day,lead:p.name}
+ await manage(finish,409)
+ for(const {url} of (await go('/roles',null,token,other)).filter(r=>r.round)){
+  const key=url.split('#')[1]
+  const v={action:'vote',round,declare:true,decision:'通过',cite:'brief',position:board.gate,note:board.task,expert:p.name}
+  await go('/action',{...v,score:101},key,other,400)
+  await go('/action',v,key,other)
+  await go('/action',v,key,other,409)
+  assert.equal((await go('/state',null,key,other)).stageVotes,undefined)
+ }
+ await manage(finish,400)
+ await manage({...finish,fixes:[{person:p.name,due:day,task:board.task}]})
+ await manage(finish,409)
+ const entry=(await state()).stageRows[0]
+ assert.equal(entry.opinions.length,3)
+ assert.equal((await applicant()).stageRows,undefined)
+ const fix={target:entry.id,index:0,previous:0,checked:true,by:p.name}
+ await manage({...fix,action:'stageRequest',text:board.task})
+ assert.equal((await applicant()).requests[0].closed,false)
+ const check={...fix,action:'stageCheck',day,proof:board.tr,verdict:'已闭环'}
+ await manage(check)
+ await manage(check,409)
+ assert.equal((await applicant()).requests[0].closed,true)
+ assert.equal((await go('/state')).stageRows.length,0)
+ assert.deepEqual((await go('/state')).result,x.result)
 })
-

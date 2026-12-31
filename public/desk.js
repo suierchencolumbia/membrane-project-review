@@ -38,8 +38,8 @@ async function roleMenu(only=''){
  const saved=scopeId;await saveQueue;if(!saved||scopeId!==saved)return;let links;try{links=await suiteAPI.api('/roles',null,saved)}catch(err){toast(err.message);return}
  if(!saved||saved!==scopeId)return
  const rows=links.filter(x=>only==='review'?x.round:only?only===x.role:true)
- modal((only==='review'?'三方评审登录 · ':'项目角色 · ')+e(activeProject().name),small(e(scopeId)+'　·　仅向对应人员单独提供。入口将在本次服务周期内失效，最长 12 小时。')+
- rows.map(({role,name,url,round})=>`<div class="c-share"><a class="rolelink" target="_blank" rel="noopener noreferrer" href="${safe(url)}"><b>${round?e(role)+'评审登录':e(name)}　↗</b><div>${round?'仅本轮 '+round+' · 查看所选材料，独立提交'+role+'意见':role==='申请'?'仅向当前项目提交材料，查看补件通知':'只读本项目限时开放的摘要'}</div></a><button type="button" onclick="center.copy(this)">复制入口</button></div>`).join('')+
+ modal((only==='review'?'三方评审登录 · ':only==='申请'?'项目方登录 · ':'项目角色 · ')+e(activeProject().name),small(e(scopeId)+'　·　仅向对应人员单独提供。入口将在本次服务周期内失效，最长 12 小时。')+
+ rows.map(({role,name,url,round})=>`<div class="c-share"><a class="rolelink" target="_blank" rel="noopener noreferrer" href="${safe(url)}"><b>${round?e(role)+'评审登录':e(name)}　↗</b><div>${round?'仅本轮 '+round+' · 查看所选材料，独立提交'+role+'意见':role==='申请'?'接收中心文件、主动交材料、响应补件与整改':'只读本项目限时开放的摘要'}</div></a><button type="button" onclick="center.copy(this)">复制入口</button></div>`).join('')+
  (!links.some(x=>x.round)&&(!only||only==='review')?roles.map((n,i)=>'<div class="c-share"><b>'+n+'评审</b><span>'+['样品与工艺','市场与客户','资金与权属'][i]+' · 待送评</span></div>').join('')+info('选定本项目可见材料并确认送评后，系统生成三个独立登录链接。未通过资格复核时可先会阅材料。')+prime('选择材料并送评','box.close();toolPage(3)'):''))
 }
 async function toolPage(i){
@@ -79,7 +79,7 @@ async function startDesk(){
  el('who').textContent=st.name
  if(st.role!=='经理'){
   mainMode(false);document.body.classList.add('visitor');el('crumb').innerHTML='<b>上海湾区先进膜材概念验证中心</b>　/　'+safe(st.name)
-  el('roletools').innerHTML='<button data-op="reload">刷新</button>'+extrasUI.btn('退出','signout')
+  el('roletools').innerHTML='<button data-op="reload">'+(st.role==='申请'?'刷新收件':'刷新')+'</button>'+extrasUI.btn('退出','signout')
   await suiteAPI.show(3)
   return
  }

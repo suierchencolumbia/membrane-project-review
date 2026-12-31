@@ -51,7 +51,7 @@ function save(pid,kind,owner,info={},data=null){
 }
 function openGate(a){return a.find(x=>x.kind==='开评')||null}
 function approved(a){return openGate(a)?.items||[]}
-function currentRound(a,round){check(round&&openGate(a)?.id===round,'送评轮次已更新，请向经理人获取本轮入口。',409)}
+function currentRound(a,round){check(round&&openGate(a)?.id===round&&!a.some(x=>x.kind==='阶段撤回'&&x.round===round),'送评轮次已更新，请向经理人获取本轮入口。',409)}
 function canRead(a,key){return approved(a).some(x=>x.key===key)}
 
 const badges={经理:'项目经理人',技术:'技术评审',产业:'产业评审',投资:'投资评审',申请:'项目申报方',资方:'合作资方'}
@@ -77,17 +77,21 @@ const one=(v,list)=>{check(list.includes(v),'请核对选项',400);return v}
 function date(v){check(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v),'请核对日期',400);return v}
 function activeShare(e,a){return e.kind==='发放'&&Date.parse(e.until+'T23:59:59+08:00')>=Date.now()&&!a.some(x=>x.kind==='撤回'&&x.target===e.id)}
 
+const milestone=require('./milestone.cjs').create({check,value,date,one,roles})
+function sharedFile(a,id){
+ return a.find(x=>['文件下发','停止共享'].includes(x.kind)&&x.doc===id)?.kind==='文件下发'
+}
 function state(role,obj){
  const pid=obj?.id||'',a=entries(pid),of=k=>a.filter(x=>x.kind===k),head={role,name:badges[role],pid,project:obj?`${pid} · ${obj.name}`:''}
  if(role==='资方')return {...head,project:`${pid} · 已授权资料`,shares:a.filter(x=>activeShare(x,a)).map(({title,text,until,id})=>({title,text,until,id}))}
- const docs=of('收件')
- if(role==='申请')return {...head,docs:docs.filter(x=>x.owner===role).map(({text,...rest})=>rest),requests:of('补件通知').map(x=>({id:x.id,until:x.until,text:x.text,closed:a.some(v=>v.kind==='事项答复'&&v.target===x.id)}))}
+ const docs=of('收件').map(x=>({...x,sent:x.owner==='经理'&&sharedFile(a,x.id)}))
+ if(role==='申请')return {...head,docs:docs.filter(x=>x.owner===role||x.sent).map(({text,...rest})=>rest),requests:of('补件通知').map(x=>({id:x.id,until:x.until,text:x.text,closed:a.some(v=>v.kind==='事项答复'&&v.target===x.id)}))}
  const gate=of('开评')[0],mode=gate?.mode||'consult',track=gate?.track||obj?.p?.track
  const votes=of('投票').filter(x=>x.round===gate?.id),count=votes.length
- const common={...head,items:approved(a),gate:!!gate,round:gate?.id,mode,track,dims:dims[track]||[],weights:weights[track]||[],reason:gate?.reason,briefs:gate?of('送评').filter(x=>x.round===gate.id):[]}
+ const common={...head,topicDetail:gate?.topic,stageClosed:mode==='stage'&&milestone.closed(a,gate),items:approved(a),gate:!!gate,round:gate?.id,mode,track,dims:dims[track]||[],weights:weights[track]||[],reason:gate?.reason,briefs:gate?of('送评').filter(x=>x.round===gate.id):[]}
  if(roles.includes(role))return {...common,own:votes.find(x=>x.owner===role)}
  const ballots=mode==='score'?votes.map(x=>x.ballot):[]
- return {...common,contestOnly:process.env.MJ_CONTEST==='1',verification:verify.status(obj,a),online,qcc:qcc.status(),config:config.status(),...flow.list(a),topics:base.topics,evidence:[],files:{},eligible:reviewable(obj),canSync:reviewable(obj)&&gate?.track===obj?.p?.track&&gate?.epoch===(obj?.p?.reviewEpoch||0),available:choices(obj,a),orgs:ai.publicOrgs,count,submitted:votes.map(x=>x.owner),ballots:count===3?ballots:[],checks:of('核验'),result:gate&&mode==='score'?score(track,ballots):null,docs,requests:of('补件通知').map(x=>({id:x.id,until:x.until,text:x.text,closed:a.some(v=>v.kind==='事项答复'&&v.target===x.id)})),notes:entries(shared),reviews:of('季报'),stages:of('阶段'),briefs:of('送评').filter(x=>x.round===gate?.id),shares:of('发放').map(x=>({...x,active:activeShare(x,a)})),memo:of('分析').slice(0,12),legacyMemo:of('历史分析'),log:a.slice(0,100).map(({owner,created,kind,id})=>({owner,created,kind,id})),
+ return {...common,stageRows:obj?.b?milestone.list(a):[],stageVotes:mode==='stage'&&count===3?votes:[],contestOnly:process.env.MJ_CONTEST==='1',verification:verify.status(obj,a),online,qcc:qcc.status(),config:config.status(),...flow.list(a),topics:base.topics,evidence:[],files:{},eligible:reviewable(obj),canSync:reviewable(obj)&&gate?.track===obj?.p?.track&&gate?.epoch===(obj?.p?.reviewEpoch||0),available:choices(obj,a),orgs:ai.publicOrgs,count,submitted:votes.map(x=>x.owner),ballots:count===3?ballots:[],checks:of('核验'),result:gate&&mode==='score'?score(track,ballots):null,docs,requests:of('补件通知').map(x=>({id:x.id,until:x.until,text:x.text,closed:a.some(v=>v.kind==='事项答复'&&v.target===x.id)})),notes:entries(shared),reviews:of('季报'),stages:of('阶段'),briefs:of('送评').filter(x=>x.round===gate?.id),shares:of('发放').map(x=>({...x,active:activeShare(x,a)})),memo:of('分析').slice(0,12),legacyMemo:of('历史分析'),log:a.slice(0,100).map(({owner,created,kind,id})=>({owner,created,kind,id})),
  opinions:mode==='consult'?votes.map(x=>({role:x.owner,note:x.note})):[],
  history:of('开评').slice(1).map(r=>({id:r.id,created:r.created,mode:r.mode,reason:r.reason,items:r.items,ballots:of('投票').filter(x=>x.round===r.id&&x.ballot).length===3?of('投票').filter(x=>x.round===r.id).map(x=>x.ballot):[],returned:of('投票').filter(v=>v.round===r.id).map(v=>v.owner)}))}
 }
@@ -105,10 +109,12 @@ function centerSummary(practice,staff){
   const docs=a.filter(x=>x.kind==='收件').map(({id,name,owner,type,created,version,target})=>({id,name,owner,type,created,version,target}))
   const tasks=issued.map(x=>{
    const reply=a.find(v=>v.kind==='事项答复'&&v.target===x.id)
-   return {id:x.id,to:x.to||'项目方',text:x.text,until:x.until,origin:x.origin,author:x.author,created:x.created,reply,received:docs.filter(d=>d.target===x.id).length}
+   return {id:x.id,assessment:x.assessment,to:x.to||'项目方',text:x.text,until:x.until,origin:x.origin,author:x.author,created:x.created,reply,received:docs.filter(d=>d.target===x.id).length}
   })
   const signed=notes.find(x=>x.decision?.kind==='跟进确认')?.decision
-  result[id]={tasks,docs,round:gate?.id,mode:gate?.mode,submitted:gate?a.filter(x=>x.kind==='投票'&&x.round===gate.id).map(x=>x.owner):[],drafts:notes.filter(x=>!x.decision).length,
+  const assessments=milestone.list(a),latestReview=assessments[0]
+  const outstanding=assessments.reduce((n,item)=>n+item.fixes.filter((_,i)=>!item.checks.some(c=>c.index===i&&c.verdict==='已闭环')).length,0)
+  result[id]={stagePending:!!milestone.pending(a,gate),assessment:latestReview?{node:latestReview.node,result:latestReview.result,reviewed:latestReview.reviewed,outstanding}:null,tasks,docs,round:gate?.id,mode:gate?.mode,submitted:gate?a.filter(x=>x.kind==='投票'&&x.round===gate.id).map(x=>x.owner):[],drafts:notes.filter(x=>!x.decision).length,
    latest:signed?{time:signed.created,who:signed.who,next:signed.next}:null,
    evidence:notes.filter(x=>x.upload).map(({name,upload,lane,created})=>({name,upload,lane,created}))}
  }
@@ -140,7 +146,7 @@ async function run(r,b,obj){
  const findDoc=id=>a.find(x=>x.id===id&&x.kind==='收件')
  if(kind==='upload'){
   check(manager||r==='申请')
-  const name=value(b.name,150).split(/[\\/]/).pop(),text=value(b.text,125000),type=one(b.type,['申报材料','合同','专利','客户回执','财报','测试记录','技术报告','市场报告','任务书','整改说明','验收材料','其他'])
+  const name=value(b.name,150).split(/[\\/]/).pop(),text=value(b.text,125000),type=one(b.type,['申报材料','合同','专利','客户回执','财报','测试记录','验证报告','评审反馈','技术报告','市场报告','任务书','整改说明','验收材料','其他'])
   check(/\.(pdf|txt|docx|pptx|xlsx|csv)$/i.test(name),'仅收带文字的 PDF、TXT、DOCX、PPTX、XLSX 和 CSV',400)
   const raw=Buffer.from(value(b.data,8500000),'base64')
   check(raw.length>0&&raw.length<=6291456,'附件最大 6 MB',400)
@@ -148,14 +154,18 @@ async function run(r,b,obj){
   check(!a.some(x=>x.owner===r&&x.sha===sha),'本账号已提交相同内容，请核对版本。',409)
   const target=Number(b.target||0)
   if(target||b.target&&b.target!=='0')check(r==='申请'&&a.some(x=>x.kind==='补件通知'&&x.id===target)&&!a.some(x=>x.kind==='事项答复'&&x.target===target),'请刷新后选择本项目尚未完成的通知',409)
-  record('收件',{type,name,text,sha,target,size:raw.length,version:1+a.filter(x=>x.name===name&&x.owner===r).length},raw)
+  const received=record('收件',{type,name,text,sha,target,size:raw.length,version:1+a.filter(x=>x.name===name&&x.owner===r).length},raw)
+  if(manager&&b.sendNow==='on'&&b.checked===true)record('文件下发',{doc:received})
  }else if(kind==='vote'){
   check(roles.includes(r))
   currentRound(a,b.round)
   const g=openGate(a)
   check(!a.some(x=>x.kind==='投票'&&x.owner===r&&x.round===g.id),'本轮已提交',409)
   check(b.declare===true,'请确认独立意见',400)
-  if(g.mode==='consult'){
+  if(g.mode==='stage'){
+   check(obj.b&&milestone.pending(a,g),'本轮评估已结束，请刷新。',409)
+   record('投票',milestone.expert(g,b))
+  }else if(g.mode==='consult'){
    record('投票',{round:g.id,note:value(b.note,800)})
   }else{
    check(reviewable(obj)&&g.track===obj.p.track&&g.epoch===(obj.p.reviewEpoch||0),'资格或轮次已变动，请联系项目经理重新送评。',409)
@@ -175,6 +185,14 @@ async function run(r,b,obj){
  }else{
   check(manager)
   switch(kind){
+  case 'sendDocument':case 'withdrawDocument':{
+   const doc=findDoc(Number(b.doc)),send=kind==='sendDocument'
+   check(doc&&doc.owner==='经理'&&b.checked===true,'仅可操作本项目中心登记的文件。',400)
+   check(send!==sharedFile(a,doc.id),'该文件的共享状态已经改变，请刷新。',409)
+   record(send?'文件下发':'停止共享',{doc:doc.id});break
+  }
+  case 'stageRequest':case 'stageConfirm':case 'stageOffline':case 'stageCancel':case 'stageCheck':
+   milestone.apply(obj,a,openGate(a),b,record);break
   case 'chatSuggest':{
    const question=value(b.question,1200)
    if(busy||config.status().remote)return {available:false}
@@ -210,13 +228,15 @@ async function run(r,b,obj){
   case 'gate':{
    check(b.checked===true,'请先核对项目和材料',400)
    check(openGate(a)?.id===b.round,'送评轮次已改变，请先刷新。',409)
-   const mode=one(b.mode,['consult','score'])
+   const mode=one(b.mode,['consult','score','stage'])
+   check(!milestone.pending(a,openGate(a)),'请先确认或撤回进行中的阶段评估。',409)
+   if(mode==='stage')check(obj.b,'项目建档后才可发起阶段评估。',409)
    if(mode==='score')check(reviewable(obj),'当前项目不满足正式评分条件，请先复核资格或选择材料会阅。',409)
    const options=choices(obj,a)
    const keys=new Set(Array.isArray(b.items)?b.items:[])
    const items=options.filter(x=>keys.has(x.key))
    check(keys.size===items.length,'存在不属于本项目或不可外发的文件。',400)
-   record('开评',{mode,track:obj.p?.track,epoch:obj.p?.reviewEpoch||0,items,reason:value(b.reason,1200)})
+   record('开评',{mode,topic:mode==='stage'?milestone.subject(b):undefined,track:obj.p?.track,epoch:obj.p?.reviewEpoch||0,items,reason:value(b.reason,1200)})
    break}
   case 'brief':{
    currentRound(a,b.round)
@@ -237,6 +257,7 @@ async function run(r,b,obj){
   case 'respond':{
    const target=Number(b.target),item=a.find(x=>['交办','补件通知'].includes(x.kind)&&x.id===target)
    check(item&&!a.some(x=>x.kind==='事项答复'&&x.target===target),'事项不存在或已处理，请刷新',409)
+   check(!item.assessment||b.outcome==='取消','请到阶段评估复核整改，完成后关联通知将同步关闭。',409)
    const outcome=one(b.outcome,item.to==='中心主任'?['同意','调整方案','暂缓']:['已完成','取消'])
    return {id:record('事项答复',{target,outcome,reason:value(b.reason,600),author:value(b.author,60)})}
   }
@@ -275,7 +296,7 @@ async function run(r,b,obj){
 
 
 const root=path.join(__dirname,'public')
-const assets=['center.js','center.css','assistant.css','assistant.js','verification.js','verification.css','start.js','records.js','records.css','voice-license.txt','extensions.js','extensions.css','voice/worker.js','voice/vosk.js','voice/cn-model.tar.gz','index.html','layout.css','projects.css','projects.js','suite.css','view.js','home.js','board.js','engine.js','intake.js','ui.js','review.js','desk.js','style.css','work.js','importer.js','cross.js','fresh.js','polish.css','icon.svg','lib/jszip.min.js','lib/pdf.js','lib/pdf.worker.js']
+const assets=['stage-review.js','center.js','center.css','assistant.css','assistant.js','verification.js','verification.css','start.js','records.js','records.css','voice-license.txt','extensions.js','extensions.css','voice/worker.js','voice/vosk.js','voice/cn-model.tar.gz','index.html','layout.css','projects.css','projects.js','suite.css','view.js','home.js','board.js','engine.js','intake.js','ui.js','review.js','desk.js','style.css','work.js','importer.js','cross.js','fresh.js','polish.css','icon.svg','lib/jszip.min.js','lib/pdf.js','lib/pdf.worker.js']
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; form-action 'none'")
  res.setHeader('X-Content-Type-Options','nosniff')
@@ -286,9 +307,9 @@ const server=http.createServer(async(req,res)=>{
   check(req.headers.host===local&&(!req.headers.origin||req.headers.origin===origin))
   const url=req.url,asset=url==='/'?'index.html':url.slice(1)
   if(req.method==='GET'&&assets.includes(asset)){
-   if(['center.js','assistant.js','engine.js','intake.js','ui.js','review.js','board.js','home.js','projects.js','fresh.js','records.js','work.js','desk.js'].includes(asset)){
+   if(['center.js','assistant.js','engine.js','intake.js','ui.js','review.js','board.js','home.js','projects.js','fresh.js','records.js','stage-review.js','work.js','desk.js'].includes(asset)){
     const account=tokens.get(req.headers.authorization?.replace(/^Bearer /,''))
-    check(account&&(account.role==='经理'||['work.js','desk.js'].includes(asset)),'请使用授权入口',401)
+    check(account&&(account.role==='经理'||['stage-review.js','work.js','desk.js'].includes(asset)),'请使用授权入口',401)
    }
    if(asset.startsWith('voice/')){
     if(asset==='voice/worker.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-eval'; connect-src 'self' blob: data:")
@@ -402,7 +423,7 @@ const server=http.createServer(async(req,res)=>{
    check(r==='经理')
    check(obj,'请先选择项目',400)
    const g=openGate(a)
-   const options=[...(g?roles:[]),'申请','资方']
+   const options=[...(g&&(g.mode!=='stage'||milestone.pending(a,g))?roles:[]),'申请','资方']
    return json(options.map(role=>({role,name:badges[role],url:invite(role,pid,roles.includes(role)?g.id:null),round:roles.includes(role)?g.id:null})))
   }
   if(/^\/(raw|read)\/\d+$/.test(url)&&req.method==='GET'){
@@ -418,7 +439,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&url==='/state')return json({...state(r,obj),model:r==='经理'&&await config.available()})
   if(req.method==='GET'&&/^\/file\/[0-9]+$/.test(url)){
    const row=db.prepare("select info,owner,original from entries where kind='收件' and project=? and id=?").get(pid,Number(url.split('/')[2]))
-   check(row&&(r==='经理'||r==='申请'&&row.owner==='申请'||roles.includes(r)&&canRead(a,'doc:'+url.split('/')[2])))
+   check(row&&(r==='经理'||r==='申请'&&(row.owner==='申请'||sharedFile(a,Number(url.split('/')[2])))||roles.includes(r)&&canRead(a,'doc:'+url.split('/')[2])))
    res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(JSON.parse(row.info).name)}`});return res.end(row.original)
   }
   check(req.method==='POST'&&url==='/action'&&req.headers['content-type']==='application/json','请求无效',400)

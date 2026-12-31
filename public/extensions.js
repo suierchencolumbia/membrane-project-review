@@ -10,7 +10,7 @@ window.extrasUI=(()=>{
  const form=(kind,text,body,id='')=>`<form data-extform="${kind}" data-id="${id}">${body}<button class="primary">${esc(text)}</button></form>`
  const head=(title,t,aux='')=>`<div class="pagehead"><div><h1>${esc(title)}</h1><small>${esc(t)}</small></div>${aux}</div>`
  const time=x=>new Date(x).toLocaleString('zh-CN',{hour12:false})
- const lanes={talk:'沟通跟进',tech:'技术报告',market:'市场报告'}
+ const lanes={report:'验证报告',talk:'沟通跟进',tech:'技术报告',market:'市场报告'}
  const statuses=['阶段报告已收','编制中','待复测','待评审','已交付','已归档','待核对','未开始']
  const directions=['对照现有方案与新颖性依据','核查试验重复性与条件','需求访谈、替代成本与付费意愿','核心成员经历和投入时间','验证缺口与资源必要性','目标、批次实测与稳定性','产能、良率及放大条件','区分送样、验收与采购凭证','成本、现金流和资金到账','分工、交付经验与人员承诺','权属、授权范围与合规证明']
  function rubric(ds,w,items){
@@ -31,17 +31,17 @@ window.extrasUI=(()=>{
  function access(){
   document.body.classList.add('access-page')
   el('status').textContent='需授权'
-  el('app').innerHTML=`<section class="xlogin"><div class="welcome"><div class="welcome-logo"><img src="icon.svg" alt="MC">上海湾区先进膜材概念验证中心</div><h1>项目验证工作台</h1><p>申报初筛　/　验证跟进　/　三方评审</p></div><div class="welcome-form"><h2>登录工作台</h2><p>中心人员可输入访问码。评审请使用本轮项目的专属链接。</p>
- <form id="xlogin"><div class="login-modes" role="group" aria-label="选择登录身份">${['工作台','技术评审','产业评审','投资评审'].map((t,i)=>`<button type="button" aria-pressed="${!i}" data-login="${i?t.slice(0,2):''}">${t}</button>`).join('')}</div>
+  el('app').innerHTML=`<section class="xlogin"><div class="welcome"><div class="welcome-logo"><img src="icon.svg" alt="MC">上海湾区先进膜材概念验证中心</div><h1>项目验证工作台</h1><p>申报初筛　/　验证跟进　/　三方评审</p></div><div class="welcome-form"><h2>登录工作台</h2><p>中心人员使用访问码。项目方和评审使用经理分享的专属链接。</p>
+ <form id="xlogin"><div class="login-modes" role="group" aria-label="选择登录身份">${['工作台','项目方','技术评审','产业评审','投资评审'].map((t,i)=>`<button type="button" aria-pressed="${!i}" data-login="${i===1?'申请':i?t.slice(0,2):''}">${t}</button>`).join('')}</div>
  <label><span id="loginHint">访问码或专属链接</span><input required type="password" name="access" autocomplete="off"></label><button class="primary">进入工作台</button></form><small id="xwarn" role="alert"></small><small>项目链接过期后，请联系项目经理获取新链接。</small></div></section>`
   let selected=''
   for(const b of el('xlogin').querySelectorAll('[data-login]'))b.onclick=()=>{
    selected=b.dataset.login
    for(const opt of el('xlogin').querySelectorAll('[data-login]')){opt.setAttribute('aria-pressed',String(b===opt));opt.classList.toggle('chosen',b===opt)}
    el('xwarn').textContent=''
-   el('loginHint').textContent=selected?selected+'评审专属链接或访问码':'访问码或专属链接'
+   el('loginHint').textContent=selected==='申请'?'项目方专属链接或访问码':selected?selected+'评审专属链接或访问码':'访问码或专属链接'
    el('xlogin').elements.access.value=''
-   el('xlogin').querySelector('button.primary').textContent=selected?'进入'+selected+'评审':'进入工作台'
+   el('xlogin').querySelector('button.primary').textContent=selected==='申请'?'进入项目方工作台':selected?'进入'+selected+'评审':'进入工作台'
   }
   el('xlogin').onsubmit=async ev=>{ev.preventDefault();const raw=ev.target.elements.access.value.trim()
    let key=raw
@@ -52,7 +52,7 @@ window.extrasUI=(()=>{
    if(!r.ok){el('xwarn').textContent='入口失效或访问码不正确。';return}
    const state=await r.json()
    if(requested!==selected)return
-   if(requested&&state.role!==requested){el('xwarn').textContent='该入口与所选评审身份不一致，请核对本轮链接。';return}
+   if(requested&&state.role!==requested){el('xwarn').textContent='该入口与所选身份不一致，请核对专属链接。';return}
    sessionStorage.setItem('access',key);location.replace('/')}
  }
 
@@ -170,7 +170,7 @@ window.extrasUI=(()=>{
  function timeline(){
   const s=st(),pending=s.feed.filter(x=>!x.decision),history=s.feed.filter(x=>x.decision?.kind==='跟进确认'),open=history.filter(x=>x.decision.risk&&!x.resolved),b=selectedBoard()||selectedPool()
   return head('跟进与报告','录音、报告和助手建议先进入草稿。单项确认不改变阶段、日期、红黄绿灯或评分。',btn('企业 Agent','agent'))+recordHead(selectedBoard())+
-  `<div class="xgrid timeline-grid"><div class="record-stack">`+card('登记材料与跟进',`<div class="xactions">${btn('沟通纪要 / 录音','new','talk',true)}${btn('技术报告','new','tech')}${btn('市场报告','new','market')}</div><p>上传有文字的 PDF、Word、Excel、PPT、TXT，或粘贴原文。扫描件需先识别文字。</p><h3>最近记录</h3>`+[['沟通进展','progress'],['技术验证','tr'],['市场验证','mr']].map(([n,k])=>`<details><summary>${n} · ${b[k]?'查看':pending.some(x=>x.lane===({progress:'talk',tr:'tech',mr:'market'})[k])?'待确认':'待补充'}</summary><pre>${esc(b[k]||'暂无已确认内容，请在待确认区核对草稿或新增材料。')}</pre></details>`).join(''))+
+  `<div class="xgrid timeline-grid"><div class="record-stack">`+card('登记材料与跟进',`<div class="xactions">${btn('沟通纪要 / 录音','new','talk',true)}${btn('验证报告','new','report')}</div><p>同一份验证报告可记录技术达标情况和客户反馈。上传一次，分别核对，未勾选的内容保持不变。</p><h3>最近记录</h3>`+`<details><summary>沟通进展 · ${b.progress?'查看':pending.some(x=>x.lane==='talk')?'待确认':'待补充'}</summary><pre>${esc(b.progress||'暂无已确认的沟通进展')}</pre></details><details><summary>验证报告 · ${pending.some(x=>x.lane!=='talk')?'待确认':b.tr||b.mr?'查看':'待补充'}</summary><h3>技术验证</h3><pre>${esc(b.tr||'暂无已确认的技术指标')}</pre><h3>市场验证</h3><pre>${esc(b.mr||'暂无已确认的客户反馈')}</pre></details>`)+
   card('待确认 · '+pending.length,pending.map(x=>`<div class="xcite"><b>${lanes[x.lane]}　${esc(x.name)}</b><small>${x.fromLedger?'从阶段报告提取，待人工核对':esc(x.owner)+' · '+time(x.created)}</small>${btn('查看并确认','inspect',x.id,true)} ${btn('退回','discard',x.id)}</div>`).join('')||'<p>暂无待确认材料。</p>')+
   card('待处理疑点 · '+open.length,open.map(x=>`<div class="xcite"><b>${esc(x.name)}</b><pre>${esc(x.decision.risk)}</pre>${btn('登记处理依据','resolve',x.id)} ${btn('提炼经验','learn',x.id)}</div>`).join('')||'<p>确认时保留的疑点会出现在这里。</p>')+
   '</div>'+card('项目时间线 · '+(history.length+(b?.history?.length||0)),(history.map(x=>`<details><summary>${esc(x.name)} · ${lanes[x.lane]}</summary><small>${time(x.decision.created)} · ${esc(x.decision.who)}　${esc(x.decision.status||'')}</small><pre>${esc(x.decision.result)}</pre><p>后续行动　${esc(x.decision.next||'未记录')}</p><p>疑点　${esc(x.decision.risk||'无补充')}</p>${x.resolved?`<p>已处理 · ${esc(x.resolved.who+' · '+x.resolved.note)}</p>`:''}<small>更新前　${esc(x.decision.before||'无')}</small>${btn('查看原文','original',x.id)} ${btn('提炼经验','learn',x.id)}</details>`).join('')+timelineLog(selectedBoard()))||'<p>确认后可在这里追溯原文、变更前的内容和处理依据。</p>')+'</div>'
@@ -259,6 +259,11 @@ window.extrasUI=(()=>{
   const d=find(id),x=await api({action:'evidence',draft:d.id}),b=selectedBoard()||selectedPool(),kind=d.lane
   const source=`<div><h3>原文及定位</h3>${d.receipt?center.readOriginalBtn('阅读登记原件','previewExtra('+JSON.stringify('/file/'+d.receipt)+','+JSON.stringify(d.originalName)+')'):d.sourceId?sourceLink(d.sourceId,'','打开阶段报告原件'):d.upload?btn('打开原件','preview',id):''}<pre>${esc(x.text)}</pre></div>`
   if(only)return dialog(d.name,source,true)
+  if(kind==='report'){
+   const part=(key,title,prev)=>`<div class="vr-part"><label class="ack"><input type="checkbox" name="include_${key}" ${d[key]?'checked':''}> 写入${title}</label>${prev?'<details><summary>查看原记录</summary><pre>'+esc(prev)+'</pre></details>':''}${area('提取结果与依据',key,d[key],2000,false)}${sel('核对状态',key+'Status',Object.fromEntries(statuses.map(t=>[t,t])),b[key]||'阶段报告已收')}</div>`
+   return dialog('验证报告 · '+d.name,`<div class="xgrid">${source}<div><h3>核对本次更新</h3><p>按原文勾选，未勾选的部分保留原记录。</p>`+
+    form('accept','确认写入验证报告',part('tech','技术验证',b.tr)+part('market','市场验证',b.mr)+area('内部疑点','risk',d.risk,1000,false)+area('下一步','next',d.next,500,false)+field('复核人','who')+confirmBox('我已核对原文及所选内容'),d.id)+'</div></div>',true)
+  }
   dialog(lanes[kind]+' · '+d.name,`<div class="xgrid">${source}<div><h3>仅更新${lanes[kind]}</h3><small>当前内容</small><pre>${esc(b[kind==='tech'?'tr':kind==='market'?'mr':'progress']||'暂无')}</pre>`+
    form('accept','确认写入'+lanes[kind],area('拟写入内容与依据','result',d.result,2000)+(kind==='talk'?'':sel('本项报告状态','status',Object.fromEntries(statuses.map(t=>[t,t])),b[kind]||'阶段报告已收'))+area('内部疑点（可删改，不自动变更灯色）','risk',d.risk,1000,false)+area('后续行动（记录在时间线）','next',d.next,500,false)+field('复核人','who')+confirmBox('已对照原文核实，仅更新本项'),d.id)+'</div></div>',true)
  }

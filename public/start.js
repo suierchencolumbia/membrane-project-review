@@ -12,5 +12,5 @@ async function loadProtected(names){
   script.remove()
  }
 }
-if(sessionStorage.getItem('access'))loadProtected(['work','desk']).catch(()=>extrasUI.access())
+if(sessionStorage.getItem('access'))loadProtected(['stage-review','work','desk']).catch(()=>extrasUI.access())
 else extrasUI.access()

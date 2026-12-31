@@ -69,14 +69,14 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
  function scope(k){
   const p=activeProject(),b=selectedBoard()
   if(!p)return ''
-  const a=[[16,'进展总览'],[5,'项目档案'],[3,'材料与依据'],[12,'跟进与报告'],[9,'三方评审']]
+  const a=[[16,'进展总览'],[5,'项目档案'],[3,'材料与依据'],[8,'材料收发'],[12,'跟进与报告'],[9,b?'阶段评估':'三方评审']]
   const subtitle=(b?stages[stage(b.m)]:trackName(p))+'　 /　'+(owner(b||p)||'未分配')
-  return `<div class="scopebar c-scope"><div><small>${e(p.id)}　 /　${e(subtitle)}</small><div><b>${e(p.name)}</b>　${b?light(b):chip(stateWord(p),tone(p))}</div></div><div class="row">${action('评审登录入口 ↗',`roleMenu('review')`)}${action('项目方登记入口 ↗',`roleMenu('申请')`)}${action('更多操作 ▾','center.more()')}</div></div>`+
-   `<div class="c-navigation">${a.map(([n,t])=>action(t,n===3?'center.materials()':to(p,n),n===k||n===3&&[6,8].includes(k)?'active':'')).join('')}</div>`+
-   ([3,6,8].includes(k)?`<div class="c-subnav">${[[3,'原件、设备与证据'],[8,'登记材料与合同'],[6,'材料分析']].map(([n,t])=>action(t,n===3?'center.materials()':to(p,n),k===n?'on':'')).join('')}</div>`:'')
+  return `<div class="scopebar c-scope"><div><small>${e(p.id)}　 /　${e(subtitle)}</small><div><b>${e(p.name)}</b>　${b?light(b):chip(stateWord(p),tone(p))}</div></div><div class="row">${action('评审登录入口 ↗',`roleMenu('review')`)}${action('项目方登录入口 ↗',`roleMenu('申请')`)}${action('更多操作 ▾','center.more()')}</div></div>`+
+   `<div class="c-navigation">${a.map(([n,t])=>action(t,n===3?'center.materials()':to(p,n),n===k||n===3&&k===6?'active':'')).join('')}</div>`+
+   ([3,6].includes(k)?`<div class="c-subnav">${[[3,'原件、设备与证据'],[6,'材料分析']].map(([n,t])=>action(t,n===3?'center.materials()':to(p,n),k===n?'on':'')).join('')}</div>`:'')
  }
  function more(){
-  modal('项目操作',`<div class="c-options">${[['角色专属入口','roleMenu()'],['送评与回票','toolPage(3)'],['登记材料与合同','toolPage(2)'],['资方授权','toolPage(4)'],['投后跟进','toolPage(5)'],['材料分析','toolPage(0)']].map(([n,c])=>btn(n,'box.close();'+c)).join('')}</div>`)
+  modal('项目操作',`<div class="c-options">${[['角色专属入口','roleMenu()'],['送评与回票','toolPage(3)'],['材料收发与合同','toolPage(2)'],['资方授权','toolPage(4)'],['投后跟进','toolPage(5)'],['材料分析','toolPage(0)']].map(([n,c])=>btn(n,'box.close();'+c)).join('')}</div>`)
  }
  function finder(){
   modal('查找项目',`<input class="c-find" id="cQuery" type="search" placeholder="输入编号、项目、申报单位或内部跟进人" oninput="center.search(this.value)"><div id="cResults"></div>`)
@@ -88,7 +88,7 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
   el('cResults').innerHTML=small('共 '+found.length+' 项'+(found.length>50?'，显示前 50 项，请细化关键词':''))+found.slice(0,50).map(p=>action(`<b>${e(short(p.id))}　${e(p.name)}</b><small>${e(sched(p))}　${e(owner(p)||p.org||'未分配')}</small>`,'box.close();'+to(p,p.m?16:5),'c-result')).join('')
  }
  function guide(){
-  modal('工作台使用帮助',`<h3>导入新案例</h3><p>点击「导入 BP」，一起选入财务表、测试记录和回执。核对归属后建档。图片和扫描件需先转成文字。选择真实企业时，保存后自动查询工商。名称和代码一致再查司法及专利。赛事样例只查本地。</p><h3>项目内办理</h3><p>项目档案看摘要和交叉核查。材料与依据查原件、登记来件或管理设备。进展总览派发事项，跟进与报告记录电话、走访和技术或市场报告。</p><h3>送评与反馈</h3><p>资格复核后可正式送评。在三方评审勾选文件，生成本轮技术、产业、投资入口，三人交齐再取回。会阅只收意见，不改变评分。</p><h3>内部视图</h3><p>演示入口可切换身份。主任点选经理后可生成专属入口，经理只能操作本人负责的验证项目。项目方、专家、资方须使用各项目的独立入口。台账里写的协调事项需确认后才会交办。</p>`+row(btn('原版总览','box.close();go(19)')+btn('操作说明','box.close();workbenchGuide()')+(assigned?'':btn('独立演练','box.close();openDemo()'))))
+  modal('工作台使用帮助',`<h3>导入新案例</h3><p>点击「导入 BP」，一起选入财务表、测试记录和回执。核对归属后建档。图片和扫描件需先转成文字。选择真实企业时，保存后自动查询工商。名称和代码一致再查司法及专利。赛事样例只查本地。</p><h3>项目内办理</h3><p>项目档案看摘要和交叉核查。材料与依据查原件、管理设备，在材料收发登记来件或发原件给项目方。进展总览派发事项，跟进与报告记录电话、走访和验证报告。</p><h3>送评与反馈</h3><p>资格复核后可正式送评。在三方评审勾选文件，生成本轮技术、产业、投资入口，三人交齐再取回。会阅只收意见，不改变评分。</p><h3>内部视图</h3><p>演示入口可切换身份。主任点选经理后可生成专属入口，经理只能操作本人负责的验证项目。项目方、专家、资方须使用各项目的独立入口。台账里写的协调事项需确认后才会交办。</p>`+row(btn('原版总览','box.close();go(19)')+btn('操作说明','box.close();workbenchGuide()')+(assigned?'':btn('独立演练','box.close();openDemo()'))))
  }
  async function load(){
   const ticket=++cacheId
@@ -205,16 +205,18 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
    return `<div class="c-ticket"><div class="c-line">${chip(t.to,t.reply?'gray':'gold')}<small>${t.reply?e(t.reply.outcome):t.received?'已登记，待核对':'截至 '+e(t.until)}</small></div><p>${e(t.text)}</p>`+
     (t.reply?`<div class="c-answer">${e(t.reply.author)} · ${e(t.reply.outcome)}　${e(t.reply.reason)}<small>${e(iso(t.reply.created))}</small></div>`:
      row(t.to==='项目方'?scope(t.received?'核对来件':'查看登记入口',8):'')+
-     (t.to==='中心主任'&&!lead?small('待中心主任答复'):action(t.to==='中心主任'?'处理请求':'记录结果',call('respond',t.id),'c-outline')))+`</div>`
+     (t.assessment?scope('复核整改',9):t.to==='中心主任'&&!lead?small('待中心主任答复'):action(t.to==='中心主任'?'处理请求':'记录结果',call('respond',t.id),'c-outline')))+`</div>`
   }
   const record=sourceNeed(x)?`<div class="c-ticket">${chip('台账待确认','gold')}<p>${e(need(x))}</p>${action('转主任协调',call('delegate','中心主任',true),'c-outline')} ${action('内部跟进',call('delegate','内部跟进',true),'link')}</div>`:''
-  const status=r.round?`${r.mode==='score'?'正式评分':'材料会阅'}　${r.submitted?.length||0} / 3 已交`:'尚未送评'
+  const summary=r.assessment
+  const status=b&&r.stagePending?'阶段评估中　'+(r.submitted?.length||0)+' / 3 已交':b&&summary?summary.node+' · '+summary.result+(summary.outstanding?' · '+summary.outstanding+' 项待整改':''):b&&r.mode==='stage'?'已撤回':r.round?`${r.mode==='score'?'正式评分':'材料会阅'}　${r.submitted?.length||0} / 3 已交`:'尚未送评'
   return `<section class="c-panel"><div class="c-head"><h2>项目进展</h2>${b?labelDate(b):chip('申报阶段','gray')}${b?prime('更新进度',`manage(${db.board.indexOf(b)})`):prime('办理初筛',`pick(${db.pool.indexOf(p)},${nextPart(p)})`)}${link('刷新','center.sync()')}</div><div class="c-track">${track}</div></section>`+
    `<div class="c-columns"><div><section class="c-panel"><div class="c-head"><h2>进展大要</h2>${b?scope('跟进与录音 →',12):scope('查看完整项目档案 →',5)}</div>${plan}`+
-   (b?item('技术报告',b.tech+'　'+(b.tr||''))+item('市场报告',b.market+'　'+(b.mr||'')):'')+
+   (b?item('技术验证',b.tech+'　'+(b.tr||''))+item('市场验证',b.market+'　'+(b.mr||'')):'')+
    row(scope('材料与依据',3)+scope('登记材料',8))+'</section>'+
-   `<section class="c-panel"><div class="c-head"><h2>三方评审</h2>${chip(status,'gray')}${scope('办理送评与回票 →',9)}</div>`+
-   `<div class="c-three">${roles.map((v,j)=>`<div><b>${e(v)}评审</b><small>${['样品与工艺','客户与量产','资金与权属'][j]}</small>${chip(r.submitted?.includes(v)?'已提交':r.round?'待提交':'待送达',r.submitted?.includes(v)?'green':'gray')}</div>`).join('')}</div>`+
+   `<section class="c-panel"><div class="c-head"><h2>${b?'阶段评估':'三方评审'}</h2>${chip(status,'gray')}${scope(b?'评估与导出 →':'办理送评与回票 →',9)}</div>`+
+   (b&&!r.stagePending&&r.mode!=='consult'?`<p>${summary?e(summary.reviewed)+' 已归档，可查看意见与整改记录。':'按任务书送评，或登记线下评估结果。'}</p>`:
+   `<div class="c-three">${roles.map((v,j)=>`<div><b>${e(v)}评审</b><small>${['样品与工艺','客户与量产','资金与权属'][j]}</small>${chip(r.submitted?.includes(v)?'已提交':r.round?'待提交':'待送达',r.submitted?.includes(v)?'green':'gray')}</div>`).join('')}</div>`)+
    (p?.votes.length?action('查看档案内评分和依据',`pick(${db.pool.indexOf(p)},4)`,'link'):'')+(b?.key?`<details><summary>查看台账中的历史评审与跟进</summary>${originalHistory(b)}</details>`:'')+'</section></div>'+
    `<div><section class="c-panel"><div class="c-head"><h2>项目事项</h2>${prime('＋ 新增事项','center.delegate()')}</div><p>内部跟进人　<b>${e(owner(x)||'待分配')}</b> ${assigned||b&&!lead?'':action(owner(x)?'调整':'分配',call('assign',x.id),'link')}</p>`+
    (r.drafts?scope('查看 '+r.drafts+' 份待核草稿 →',12):'')+(r.docs?.length?scope('查看 '+r.docs.length+' 份登记材料 →',8):'')+
@@ -295,7 +297,7 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
  async function reportFromDoc(id){
   const doc=suiteAPI.state.docs.find(x=>x.id===id),pid=scopeId
   if(!doc||suiteAPI.state.pid!==pid||!allowSwitch())return
-  const lane=doc.type==='技术报告'?'tech':'market'
+  const lane=doc.type==='验证报告'?'report':doc.type==='技术报告'?'tech':'market'
   try{
    const data=await suiteAPI.api('/file/'+id,null,pid)
    const text=lineText(await extractFile(new File([data],doc.name)))

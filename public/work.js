@@ -76,18 +76,20 @@ function proofCheck(x){
 }
 function materialPage(){
  const mgr=s.role==='经理'
- return hero(mgr?'材料登记与合同档案':'登记材料',mgr?'同名材料保留多个版本。合同可以提取期限与交付条款，专利可留存权属和许可凭证。':'可以主动登记已有资料，无需等待中心通知。这里只显示本项目的通知和你提交的文件。')+
- cols(card(mgr?'登记材料':'上传项目文件',form('upload','登记材料',(!mgr&&s.requests.some(x=>!x.closed)?'<label>关联通知（可选）<select name="target"><option value="0">主动登记 · 不关联通知</option>'+s.requests.filter(x=>!x.closed).map(x=>'<option value="'+x.id+'">'+esc(x.text)+'</option>').join('')+'</select></label>':'')+select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录','技术报告','市场报告','任务书','整改说明','验收材料','其他'])+'<label>有文字的 PDF、Word、PPT、Excel、CSV 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"></label>'+tick('已核对项目归属和提交权限，文件不含未经授权的敏感信息'))+
+ return hero(mgr?'材料收发与合同档案':'项目方工作台 · 材料收发',mgr?'同名材料保留多个版本。合同可以提取期限与交付条款，专利可留存权属和许可凭证。':'接收中心文件，登记已有材料，或按补件与整改要求回传。')+
+ (mgr?row(button('刷新收件','reload')):'')+
+ (!mgr?card('中心发来的文件',list(s.docs.filter(x=>x.sent),x=>badge(x.type+' · 第 '+x.version+' 版')+'<b>'+esc(x.name)+'</b>'+small(time(x.created))+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)),'暂未收到中心文件。')):'')+
+ cols(card(mgr?'登记材料':'上传项目文件',form('upload','登记材料',(!mgr&&s.requests.some(x=>!x.closed)?'<label>关联通知（可选）<select name="target"><option value="0">主动登记 · 不关联通知</option>'+s.requests.filter(x=>!x.closed).map(x=>'<option value="'+x.id+'">'+esc(x.text)+'</option>').join('')+'</select></label>':'')+select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录','验证报告','评审反馈','任务书','整改说明','验收材料','其他'])+'<label>有文字的 PDF、Word、PPT、Excel、CSV 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"></label>'+(mgr?'<label><input type="checkbox" name="sendNow"> 同时发给本项目的项目方，允许下载整份原件</label>':'')+tick('已核对项目归属和提交权限，文件不含未经授权的敏感信息'))+
  (mgr?'<h3>向申报方发出补件要求</h3>'+form('request','记录补件通知',area('text','需补交的材料')+field('until','截止日期','','date')):'')+
  '<h3>补件通知</h3>'+list(s.requests,x=>small((x.closed?'已处理 · ':s.docs.some(d=>d.target===x.id)?'已登记，待核对 · ':'待提交 · ')+'截至 '+x.until)+esc(x.text),'暂时没有补件要求。')),
- card(mgr?'项目文件 · 归档记录':'我的提交记录',list(s.docs,x=>badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+x.owner+'　'+Math.ceil(x.size/1024)+' KB')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr&&['技术报告','市场报告'].includes(x.type)?'<button type="button" onclick="center.reportFromDoc('+x.id+')">提取'+x.type+'草稿</button>':'')+(mgr&&selectedPool()&&!selectedBoard()?'<button onclick="center.merge('+x.id+')" type="button">归入初筛复核</button>':'')+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
+ card(mgr?'项目文件 · 收发记录':'我的提交记录',list(s.docs.filter(x=>mgr||!x.sent),x=>(mgr?badge(x.owner==='申请'?'项目方来件':x.sent?'已发给项目方':'仅中心留档'):'')+badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+Math.ceil(x.size/1024)+' KB')+(x.target?small('关联要求　'+esc(s.requests.find(q=>q.id===x.target)?.text||'')):'')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr&&x.owner==='经理'?button(x.sent?'停止共享':'发给项目方',x.sent?'withdrawDocument':'sendDocument',x.id):'')+(mgr&&['验证报告','技术报告','市场报告'].includes(x.type)?'<button type="button" onclick="center.reportFromDoc('+x.id+')">提取'+x.type+'草稿</button>':'')+(mgr&&selectedPool()&&!selectedBoard()?'<button onclick="center.merge('+x.id+')" type="button">归入初筛复核</button>':'')+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
  (mgr?details('解析文字与文件指纹',small('SHA-256　'+x.sha)+pre(x.text))+proofCheck(x):''),
  '尚未收件。')+(mgr?note('解析文本由提交端提供，请最终复核原件。模型读取至多 40 个片段、约 3400 字，可能遗漏条款。这里不办理电子签约或专利权属认证。'):'')))
 }
 
 
 const namesByRole=['技术','产业','投资']
-const modeName=m=>m==='score'?'正式评分':'材料会阅'
+const modeName=m=>m==='stage'?'阶段评估':m==='score'?'正式评分':'材料会阅'
 const focusByRole={
  技术:['技术指标和测试条件','核实样品来源、测试方法、达标情况和复测条件。'],
  产业:['客户验证与放大条件','区分收样、试用、验收与订单，核实量产条件及下游反馈。'],
@@ -137,7 +139,11 @@ function prepareForm(){
  tick('确认向技术、产业和投资评审开放上述范围，仅用于 '+s.pid+' 本轮任务'))
 }
 function votesPage(){
- if(s.role!=='经理')return reviewCase()
+ if(s.role!=='经理')return s.mode==='stage'?stageUI.expert(s,delivery):reviewCase()
+ if(selectedBoard())return stageUI.manager(s,selectedBoard(),reviewFile,initialPage,prepareForm)
+ return initialPage()
+}
+function initialPage(){
  const r=s.result
  const progress=s.gate?row(badge(modeName(s.mode))+' '+badge(s.count+' / 3 已交',s.count<3)+button('刷新进度','reload'))+
  namesByRole.map(n=>`<div class="line row">${n}评审　${s.submitted.includes(n)?'已提交':'等待提交'}<button class="evi spacer" onclick="suiteAPI.managerPreview(${namesByRole.indexOf(n)})">预览所见</button></div>`).join('')+
@@ -181,7 +187,7 @@ function render(){
  $('who').textContent=s.name
  const mgr=s.role==='经理'
  $('app').innerHTML=mgr?pages[page]():s.role==='申请'?materialPage():s.role==='资方'?sharing():votesPage()
- if(mgr&&page===3)el('suite').insertAdjacentHTML('afterbegin',center.reviewSteps(s))
+ if(mgr&&page===3&&!selectedBoard())el('suite').insertAdjacentHTML('afterbegin',center.reviewSteps(s))
  if(mgr&&page===0&&!s.model)$('app').querySelectorAll('[data-op=focus],[data-op=model],[data-op=doc],[data-op=analyzescope]').forEach(b=>{b.disabled=true;b.title='需先配置分析模型'})
  if(namesByRole.includes(s.role))inspectAssigned(el('suite'),s.role,s.items)
 }
@@ -212,6 +218,12 @@ document.addEventListener('click',ev=>{
  if(k==='reload'){if(dirty&&!confirm('刷新会丢弃尚未提交的内容，继续吗？'))return;if(el('reader').open)el('reader').close();await load();toast('已刷新');return}
  if(k==='topic'){topic=+v;source=null;render();return}
  if(k==='votes')return download(s.pid+'-本轮模拟选票.json',new Blob([JSON.stringify(s.ballots,null,2)],{type:'application/json'}))
+ if(k==='sendDocument'||k==='withdrawDocument'){
+  const doc=s.docs.find(x=>x.id===+v)
+  if(!doc||!confirm(k==='sendDocument'?'确认向 '+s.pid+' 项目方开放完整文件《'+doc.name+'》？':'停止共享后，项目方不能再从平台下载本文件。已下载的副本无法撤回。'))return
+  await api('/action',{action:k,doc:doc.id,checked:true});await load()
+  toast(k==='sendDocument'?'已发送至本项目的项目方工作台':'已停止共享');return
+ }
  if(k==='readfile')return previewExtra('/file/'+v,s.docs.find(x=>x.id===+v).name)
  if(k==='file')return download(s.docs.find(x=>x.id===+v).name,await api('/file/'+v))
  if(k==='paper'||k==='lei'){
@@ -233,14 +245,19 @@ document.addEventListener('submit',ev=>{
  ev.preventDefault()
  const f=ev.target,v=Object.fromEntries(new FormData(f)),action=f.dataset.kind
  perform(async()=>{
+  if(action==='stageCheck'&&v.verdict==='已闭环'&&!confirm('确认复核达标并闭环？关联的项目方整改通知将同步标为已处理。'))return
   if(action==='gate'&&s.gate&&!confirm('开启新轮次会让旧入口失效，原记录留档。确认重新送评吗？'))return
   if(action==='upload'){
    const file=v.file
+   if(v.sendNow==='on'&&!confirm('确认向 '+s.pid+' 项目方发送整份文件《'+file.name+'》？'))return
    if(!file.size||file.size>6*1024*1024)throw Error('请选择 6 MB 内有文字的附件')
    toast('正在本机读取材料…',0)
    v.text=(await extractFile(file)).map(([k,x])=>k+'　'+x).join('\n')
    v.name=file.name;delete v.file
    v.data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)})
+  }
+  if(action==='stageOffline'||action==='stageConfirm'){
+   v.fixes=[...f.querySelectorAll('.ms-fix')].map(row=>Object.fromEntries(['task','person','due'].map(k=>[k,row.querySelector('[name='+k+']').value])))
   }
   const checked=v.check==='on'
   if(action==='gate'){
@@ -248,7 +265,7 @@ document.addEventListener('submit',ev=>{
    if(v.mode==='score'&&!s.eligible)throw Error('请先复核资格。')
   }
   await api('/action',{...v,doc:v.doc?Number(v.doc):undefined,action,topic,round:s.round,declare:checked,approved:checked,checked,vals:action==='vote'?s.dims.map((_,i)=>Number(v['v'+i])):[]})
-  await load();toast(action==='gate'?'已为本项目生成三位评审的专属入口':'已记录在本项目')
+  await load();toast(action==='gate'?'已为本项目生成三位评审的专属入口':action==='upload'?(s.role==='申请'?'已交至项目经理工作台':v.sendNow==='on'?'已发送至项目方工作台':'已登记，仅中心留档'):action==='stageRequest'?'已发送至项目方工作台':'已记录在本项目')
  })
 })
 
@@ -259,16 +276,29 @@ setInterval(async()=>{if(s?.role==='资方'){try{await load()}catch{$('app').tex
 // Refresh arrivals on return to a project. Do not discard an in-progress form.
 let checking=false
 async function arrivals(){
+ if(s?.role==='申请'){
+  if(checking||document.hidden||pending||dirty||el('reader').open||el('box').open)return
+  const old=s
+  try{
+   checking=true
+   const next=await api('/state')
+   if(old!==s||dirty||pending||el('reader').open||el('box').open||next.pid!==old.pid)return
+   if(JSON.stringify([next.requests,next.docs])!==JSON.stringify([old.requests,old.docs])){
+    s=next;render();toast('中心文件与通知已同步')
+   }
+  }catch{}finally{checking=false}
+  return
+ }
  if(checking||document.hidden||pending||dirty||s?.role!=='经理'||!s.pid||scopeId!==s.pid||el('suite').hidden||el('reader').open||el('box').open||![2,3].includes(page))return
  const old=s,num=navigation
  try{
   checking=true
   const counts=(await api('/activity'))[s.pid]
   if(!counts||old!==s||num!==navigation||dirty||pending||el('box').open||el('reader').open)return
-  if(page===3&&old.gate&&counts.count!==old.count||page===2&&counts.docs!==old.docs.length){
+  if(page===3&&old.gate&&counts.count!==old.count||(page===2||page===3&&old.stageRows?.length)&&counts.docs!==old.docs.length){
    const fresh=await api('/state')
    if(old!==s||num!==navigation||dirty||pending||el('box').open||el('reader').open||fresh.pid!==scopeId)return
-   s=fresh;render();toast(page===3?'已同步三方提交进度':'已收到新材料')
+   s=fresh;render();toast(page===3&&counts.docs===old.docs.length?'已同步三方提交进度':'已收到新材料')
   }
  }catch{}finally{checking=false}
 }

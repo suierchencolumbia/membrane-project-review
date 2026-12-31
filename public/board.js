@@ -38,13 +38,13 @@ function uploadForBoard(){
 }
 function board(){
  const b=db.board,a=inStage(),arr=boardRows()
- const tableView=tbl(['项目 / 负责人','状态与原因','正在做什么','技术与市场报告','下一步交付'],arr.map(x=>{
+ const tableView=tbl(['项目 / 负责人','状态与原因','正在做什么','验证报告','下一步交付'],arr.map(x=>{
  const i=b.indexOf(x)
  return tr([`<b>${e(x.name)}</b>`+sub(x.id.slice(-3)+'　·　'+e(x.owner)),light(x)+sub(lag(x))+(rank(x)<2?sub(e(x.risk)):''),
  e(x.job)+sub(x.gate==='无'?stages[stage(x.m)]:'技术检查 · '+gateText(x.gate)),
- '技术　'+e(x.tech)+sub('市场　'+e(x.market)),e(due(x))+'<br>'+link('跟进与报告',`event.stopPropagation();chooseProject('${x.id}',12)`)+'　'+link('项目档案 ↗',`event.stopPropagation();chooseProject('${x.id}',5)`)],`manage(${i})`)
+ '技术　'+e(x.tech)+sub('市场　'+e(x.market)),e(due(x))+'<br>'+link('阶段评估',`event.stopPropagation();chooseProject('${x.id}',9)`)+'　'+link('跟进与报告',`event.stopPropagation();chooseProject('${x.id}',12)`)+'　'+link('项目档案 ↗',`event.stopPropagation();chooseProject('${x.id}',5)`)],`manage(${i})`)
  }).join(''))
- const kanban=`<div class="rail ${boardGroup>=0?'oneStage':''}">${stages.map((s,i)=>boardGroup>=0&&boardGroup!==i?'':`<div class="lane">${row(`<b>${s}</b>`+push(chip(arr.filter(p=>stage(p.m)===i).length)))}${arr.filter(p=>stage(p.m)===i).map(x=>`<article onclick="chooseProject('${x.id}',12)">${row(light(x)+push(small(lag(x))))}<h3>${e(x.name)}</h3>${small(e(x.job))}<hr>${e(due(x))}${sub('技术 · '+e(x.tech))}${sub('市场 · '+e(x.market))}</article>`).join('')||sub('本阶段暂无匹配项目')}</div>`).join('')}</div>`
+ const kanban=`<div class="rail ${boardGroup>=0?'oneStage':''}">${stages.map((s,i)=>boardGroup>=0&&boardGroup!==i?'':`<div class="lane">${row(`<b>${s}</b>`+push(chip(arr.filter(p=>stage(p.m)===i).length)))}${arr.filter(p=>stage(p.m)===i).map(x=>`<article onclick="chooseProject('${x.id}',12)">${row(light(x)+push(small(lag(x))))}<h3>${e(x.name)}</h3>${small(e(x.job))}<hr>${e(due(x))}${sub('技术 · '+e(x.tech))}${sub('市场 · '+e(x.market))}${link('阶段评估',`event.stopPropagation();chooseProject('${x.id}',9)`)}</article>`).join('')||sub('本阶段暂无匹配项目')}</div>`).join('')}</div>`
 
  const empty=info(`${stageName()}中没有符合「${lights[filter]}」的项目。　`+(filter?link('查看本阶段全部','filter=0;render()'):link('查看全部阶段','stageFocus(-1)')))
  return `<div class="pagehead"><div>${title(center.chief()?'全中心验证看板':inDemo()?'演练验证看板':'我的验证看板')}${small((center.chief()?'全中心':inDemo()?'独立演练':e(center.me())+'负责')+'　·　共 '+center.myBoard().length+' 个验证项目　·　阶段、预警和导出均按此范围统计')}</div>`+
@@ -53,7 +53,7 @@ function board(){
  panel(`<div class="row boardline">${h(stageName())}${small('共 '+a.length+' 项')}${boardGroup>=0||filter?link('重置筛选','stageFocus(-1)'):''}${push(tabs(['跟进清单','按阶段看板'],boardStyle,i=>`boardStyle=${i};render()`))}</div>`+
  `<div class="row scopefilters">${stageFilters(a)}${push(small(`当前显示 ${arr.length} / ${a.length} 项`))}</div>`+
  (arr.length?(boardStyle?kanban:`<div class="scroll follow">${tableView}</div>`):empty))+
- `<div class="actions">${''}${small('导出和提醒使用当前筛选。技术与市场报告的「待核对」表示尚未确认交付情况。')}</div>`
+ `<div class="actions">${''}${small('导出和提醒使用当前筛选。验证报告的「待核对」表示尚未确认交付情况。')}</div>`
 
 }
 function exportReminders(scoped){
@@ -78,13 +78,13 @@ function manage(i){
  if(!p||!center.allowed(p.id))return toast('请在本人负责的验证项目中操作。')
  const idx=db.pool.findIndex(x=>x.id===p.id)
  const history=originalHistory(p)
- modal(`${p.id} · ${e(p.name)}`,row(light(p)+chip(lamp(p).reason+' / '+sign(p),'gray')+push(btn('跟进与报告',`box.close();chooseProject('${p.id}',12)`)+btn('项目设备与底档',`box.close();chooseProject('${p.id}',3)`)+btn('三方评审',`box.close();chooseProject('${p.id}',9)`)+btn('导出技术与市场报告','dual('+i+')')+(idx>=0?link('回初筛档案',`box.close();pick(${idx})`):'')))+
+ modal(`${p.id} · ${e(p.name)}`,row(light(p)+chip(lamp(p).reason+' / '+sign(p),'gray')+push(btn('跟进与报告',`box.close();chooseProject('${p.id}',12)`)+btn('项目设备与底档',`box.close();chooseProject('${p.id}',3)`)+btn('阶段评估',`box.close();chooseProject('${p.id}',9)`)+btn('导出验证报告','dual('+i+')')+(idx>=0?link('回初筛档案',`box.close();pick(${idx})`):'')))+
  '<h3>'+e(p.job)+'</h3>'+sub(stages[stage(p.m)]+'（业务 M'+p.m+'）　·　'+gateText(p.gate)+(p.gate==='无'?'':'（技术 '+p.gate+'）'))+info(`<b>下一步　${e(p.task)}</b><br>本周进展　${e(p.progress||'暂无记录')} · ${e(p.metrics)}<br>现有卡点　${e(p.risk)}<br>待协调　${e(p.need)}`)+
  (p.reports||[]).map((v,j)=>btn('阅读 '+e(v.name),`readReport(${i},${j})`)).join('')+
  `<details><summary>跟进日志与阶段评审</summary>${p.history.length?historyList(p):''}${history}</details><hr>`+
  `<div class="half">${select('m','业务进度 · 当前阶段',Array.from({length:12},(_,j)=>[j+1,`${['受理','入港评估','立项评审'][j]||stages[stage(j+1)]} · M${j+1}`]),p.m)}${select('gate','这次技术检查什么',['无','M1','M2','M3','M4'].map(x=>[x,gateText(x)+(x==='无'?'':' · '+x)]),p.gate)}${input('owner','项目经理人',p.owner,'text',center.chief()||inDemo()?'required':'required readonly')}${select('flag','状态',['正常','待协调','卡点未解','拟中止'],p.flag)}${input('plan','计划完成日（调整保留原计划）',p.plan,'date')}${input('forecast','预计完成日',p.forecast,'date','')}${input('real','实际完成日（未完成留空）',p.real,'date','')}${input('risk','风险与卡点',p.risk)}</div>`+
  small(p.derived?'当前日期由台账偏差反推，请核对。':'实际日优先于预计日。')+input('need','协调事项',p.need)+input('task','下一步 · 谁、何时、交什么',p.task)+
- info('技术与市场报告分别核对。保存本次跟进不会修改报告。')+btn('上传报告或沟通记录 →',`box.close();chooseProject('${p.id}',12)`)+
+ info('验证报告中的技术与市场结果可以分别核对。保存本次跟进不会修改报告。')+btn('上传报告或沟通记录 →',`box.close();chooseProject('${p.id}',12)`)+
  area('log','本次跟进记录或技术评审依据'),v=>{
  if(!center.allowed(p.id)||!center.chief()&&!inDemo()&&v.owner!==p.owner)throw Error('项目分工有变化，请由主任核对。')
  if(!v.real&&!v.forecast)throw Error('请补录预计完成日或实际完成日')
@@ -105,7 +105,7 @@ function preview(mode=0,k=0){
  modal('对外信息预览',small('内部脱敏预览。实际部署需按项目授权。此离线包含内部底档，请勿直接对外分发。')+tabs(['公开进度','项目方反馈'],mode,j=>`preview(${j},${k})`)+tx)
 }
 function printDoc(html,name){box.close();$('print').innerHTML=html;let old=document.title;document.title=name;window.print();document.title=old}
-function dual(i){let p=db.board[i];printDoc(title(e(p.name)+' · 双维验证报告')+small(p.id+'　'+e(p.job)+' · '+gateText(p.gate))+'<h3>技术验证 · '+p.tech+'</h3>'+e(p.tr||p.metrics)+'<h3>市场验证 · '+p.market+'</h3>'+e(p.mr||'尚未填报')+info(e(p.task))+historyList(p),'双维验证报告-'+p.id)}
+function dual(i){let p=db.board[i];printDoc(title(e(p.name)+' · 验证报告')+small(p.id+'　'+e(p.job)+' · '+gateText(p.gate))+'<h3>技术验证 · '+p.tech+'</h3>'+e(p.tr||p.metrics)+'<h3>市场验证 · '+p.market+'</h3>'+e(p.mr||'尚未填报')+info(e(p.task))+historyList(p),'验证报告-'+p.id)}
 function feedback(){let p=db.pool[current];printDoc(title('初筛反馈 · '+p.id)+h(e(p.name))+info(situation(p))+e(p.feedback)+`<p>${e(p.final.owner)} · ${e(p.final.date)}</p>`,'初筛反馈-'+p.id)}
 function boardPrint(){let rows=boardRows();if(!rows.length)return toast('当前筛选没有可导出的项目');printDoc(title('验证服务台账 · '+stageName()+' · '+lights[filter]) + small(snapshot+'　共 '+rows.length+' 项')+tbl(['项目','工作 / 技术检查','状态','技术 / 市场','下一步'],rows.map(p=>tr([e(p.name)+sub(p.id),e(p.job)+' / '+gateText(p.gate),light(p)+' '+sign(p),p.tech+' / '+p.market,e(p.task)])).join('')),'验证服务台账')}
 function scoredSheet(p){

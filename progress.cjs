@@ -3,7 +3,7 @@ const crypto=require('node:crypto')
 const free=require('./free.cjs')
 const {error}=require('./connectors.cjs')
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex')
-const lanes={tech:'技术报告',market:'市场报告',talk:'沟通跟进'}
+const lanes={report:'验证报告',tech:'技术报告',market:'市场报告',talk:'沟通跟进'}
 const opts=['阶段报告已收','编制中','待复测','待评审','已交付','已归档','待核对','未开始']
 function extract(text,lane,pid){
  const ids=text.match(/MN-\d{4}-\d{3,}/gi)||[]
@@ -28,7 +28,12 @@ function inject({db,save,entries,managerState,projectData,check,value,one,settin
   const lane=actor==='经理'?one(b.lane,Object.keys(lanes)):'talk',text=value(b.text,100000),name=value(b.name,170)
   const upload=actor==='经理'?b.upload:null
   if(upload)check(db.prepare('SELECT id FROM uploads WHERE id=?').get(upload),'原件不存在',400)
-  const x={lane,name,text,upload:upload||null,...extract(text,lane,pid)}
+  const x={lane,name,text,upload:upload||null,...extract(text,lane==='report'?'tech':lane,pid)}
+  if(lane==='report'){
+   const market=extract(text,'market',pid)
+   x.tech=x.result;x.market=market.result;x.risk=market.risk
+   x.result=[x.tech,x.market].filter(Boolean).join('\n')
+  }
   if(b.receipt&&actor==='经理'){
    const doc=entries(pid).find(z=>z.kind==='收件'&&z.id===Number(b.receipt))
    check(doc&&doc.type===lanes[lane]&&!upload,'请核实原件和报告类别',400)
@@ -68,12 +73,27 @@ function inject({db,save,entries,managerState,projectData,check,value,one,settin
   const scope=pid.startsWith('DEMO-')?body.practice:body
   const board=scope.board.find(x=>x.id===pid),target=board||scope.pool.find(x=>x.id===pid)
   const lane=d.lane,isTalk=lane==='talk',field=isTalk?'progress':lane==='tech'?'tr':'mr'
-  const data={draft:d.id,who:value(b.who,60),result:value(b.result,2000),risk:b.risk?value(b.risk,1000):'',next:b.next?value(b.next,500):'',before:target[field]||'',oldStatus:target[lane]||''}
-  if(!isTalk){
-   data.status=one(b.status,opts);target[lane]=data.status
-   if(d.upload){target.reports??=[];target.reports.push({name:d.name,upload:d.upload})}
+  const report=lane==='report'
+  const data={draft:d.id,who:value(b.who,60),result:report?'':value(b.result,2000),risk:b.risk?value(b.risk,1000):'',next:b.next?value(b.next,500):'',before:target[field]||'',oldStatus:target[lane]||''}
+  if(report){
+   const title={tech:'技术验证',market:'市场验证'}
+   const keys=Object.keys(title).filter(k=>b['include_'+k]==='on')
+   check(keys.length,'请至少勾选一项有报告依据的内容。',400)
+   data.parts=keys.map(k=>{
+    const key=k==='tech'?'tr':'mr'
+    const item={key:k,before:target[key]||'',oldStatus:target[k]||'',result:value(b[k],2000),status:one(b[k+'Status'],opts)}
+    target[k]=item.status
+    target[key]=item.result+'\n〔'+d.name+' · '+data.who+' 核对〕'
+    return item
+   })
+   const describe=k=>data.parts.map(p=>title[p.key]+' · '+(p[k]||'无')).join('\n')
+   data.result=describe('result');data.before=describe('before');data.status=describe('status');data.oldStatus=describe('oldStatus')
   }
-  target[field]=data.result+'\n〔'+d.name+' · '+data.who+' 核对〕'
+  if(!isTalk){
+   if(!report){data.status=one(b.status,opts);target[lane]=data.status}
+   if(d.upload){target.reports??=[];if(!target.reports.some(f=>f.upload===d.upload))target.reports.push({name:d.name,upload:d.upload})}
+  }
+  if(!report)target[field]=data.result+'\n〔'+d.name+' · '+data.who+' 核对〕'
   target.history??=[];target.history.unshift(new Date().toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' · '+data.who+' 确认'+lanes[lane]+'《'+d.name+'》'+(data.risk?' · 新增疑点':''))
   db.exec('BEGIN IMMEDIATE')
   try{
