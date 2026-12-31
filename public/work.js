@@ -75,16 +75,38 @@ function proofCheck(x){
  list(checks,c=>small(time(c.created)+'　'+c.status)+pre([c.parties,c.scope,c.basis,c.until+' '+c.next].join('\n')),'暂无核验记录。'))
 }
 function materialPage(){
- const mgr=s.role==='经理'
- return hero(mgr?'材料收发与合同档案':'项目方工作台 · 材料收发',mgr?'同名材料保留多个版本。合同可以提取期限与交付条款，专利可留存权属和许可凭证。':'接收中心文件，登记已有材料，或按补件与整改要求回传。')+
- (mgr?row(button('刷新收件','reload')):'')+
- (!mgr?card('中心发来的文件',list(s.docs.filter(x=>x.sent),x=>badge(x.type+' · 第 '+x.version+' 版')+'<b>'+esc(x.name)+'</b>'+small(time(x.created))+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)),'暂未收到中心文件。')):'')+
- cols(card(mgr?'登记材料':'上传项目文件',form('upload','登记材料',(!mgr&&s.requests.some(x=>!x.closed)?'<label>关联通知（可选）<select name="target"><option value="0">主动登记 · 不关联通知</option>'+s.requests.filter(x=>!x.closed).map(x=>'<option value="'+x.id+'">'+esc(x.text)+'</option>').join('')+'</select></label>':'')+select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录','验证报告','评审反馈','任务书','整改说明','验收材料','其他'])+'<label>有文字的 PDF、Word、PPT、Excel、CSV 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"></label>'+(mgr?'<label><input type="checkbox" name="sendNow"> 同时发给本项目的项目方，允许下载整份原件</label>':'')+tick('已核对项目归属和提交权限，文件不含未经授权的敏感信息'))+
- (mgr?'<h3>向申报方发出补件要求</h3>'+form('request','记录补件通知',area('text','需补交的材料')+field('until','截止日期','','date')):'')+
- '<h3>补件通知</h3>'+list(s.requests,x=>small((x.closed?'已处理 · ':s.docs.some(d=>d.target===x.id)?'已登记，待核对 · ':'待提交 · ')+'截至 '+x.until)+esc(x.text),'暂时没有补件要求。')),
+ const mgr=s.role==='经理',open=s.requests.filter(x=>!x.closed),closed=s.requests.filter(x=>x.closed)
+ const author=mgr?(center.chief()?'中心主任':center.me()||'项目经理'):''
+ const requestForm=mgr?form('delegate','发送补件通知','<input type="hidden" name="to" value="项目方">'+
+  area('text','需要项目方补交的材料')+'<div class="mx-fields">'+field('until','截止日','','date')+field('author','发起人',author,'text',60)+'</div>'):''
+ function request(x){
+  const replies=s.docs.filter(d=>d.target===x.id&&d.owner==='申请')
+  const feedback=!!replies.length
+  const review=mgr&&s.stageRows?.some(r=>r.notices?.some(n=>n.id===x.id))
+  let next=''
+  if(!x.closed){
+   if(!mgr)next=button(feedback?'继续补交':'按此要求补交','replyRequest',x.id,'primary')
+   else if(review)next=button('去阶段评估复核','nav',3)
+   else if(feedback)next=details('确认收件',form('respond','确认已收齐',
+    `<input type="hidden" name="target" value="${x.id}"><input type="hidden" name="outcome" value="已完成">`+
+    field('author','核对人',author,'text',60)+area('reason','内部核对依据')+small('确认后项目方可见已处理状态。核对依据仅供中心内部查阅。')))
+  }
+  return '<div class="mx-request">'+row(badge(x.closed?'已处理':feedback?'已回传 · 待核对':'待补交',!x.closed)+small('截至 '+esc(x.until)))+
+   '<p>'+esc(x.text)+'</p>'+replies.map(d=>row(button('查看回传 · '+d.name,'readfile',d.id)+small('第 '+d.version+' 版'))).join('')+next+'</div>'
+ }
+ const upload=form('upload','登记材料',(!mgr&&s.requests.some(x=>!x.closed)?'<label>关联通知（可选）<select name="target"><option value="0">主动登记 · 不关联通知</option>'+s.requests.filter(x=>!x.closed).map(x=>'<option value="'+x.id+'">'+esc(x.text)+'</option>').join('')+'</select></label>':'')+select('type','文件类别',['申报材料','合同','专利','客户回执','财报','测试记录','验证报告','评审反馈','任务书','整改说明','验收材料','其他'])+'<label>有文字的 PDF、Word、PPT、Excel、CSV 或 TXT，限 6 MB<input type="file" name="file" required accept=".pdf,.docx,.pptx,.xlsx,.csv,.txt"></label>'+(mgr?'<label><input type="checkbox" name="sendNow"> 同时发给本项目的项目方，允许下载整份原件</label>':'')+tick('已核对项目归属和提交权限，文件不含未经授权的敏感信息'))
+ const inbox=mgr?'':card('中心发来的文件',list(s.docs.filter(x=>x.sent),x=>badge(x.type+' · 第 '+x.version+' 版')+'<b>'+esc(x.name)+'</b>'+small(time(x.created))+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)),'暂未收到中心文件。'))
+ const notices=card(mgr?'补件对接':'补件通知',
+  (mgr?'<details class="mx-compose" '+(open.length?'':'open')+'><summary>发起补件</summary>'+requestForm+'</details>':'')+
+  open.map(request).join('')+(!open.length&&!mgr?small('暂无待补交事项，可以主动登记材料。'):'')+
+  (closed.length?details('已处理 '+closed.length+' 项',closed.map(request).join('')):''))
+ return (mgr?'<div class="pagehead"><div><h1>材料收发与合同档案</h1>'+small('发补件通知后，项目方可以在工作台回传原件。中心文件仅在明确发送后对项目方可见。')+'</div>'+button('刷新收件','reload')+'</div>':
+  hero('项目方工作台 · 材料收发','接收中心文件，登记已有材料，或按补件与整改要求回传。'))+
+ cols('<div class="mx-stack">'+(mgr?notices:'')+card(mgr?'登记材料':'上传项目文件',upload)+'</div>',
+ '<div class="mx-stack">'+(mgr?'':notices+inbox)+
  card(mgr?'项目文件 · 收发记录':'我的提交记录',list(s.docs.filter(x=>mgr||!x.sent),x=>(mgr?badge(x.owner==='申请'?'项目方来件':x.sent?'已发给项目方':'仅中心留档'):'')+badge(x.type+' · 第 '+x.version+' 版')+`<b>${esc(x.name)}</b>`+small(time(x.created)+'　'+Math.ceil(x.size/1024)+' KB')+(x.target?small('关联要求　'+esc(s.requests.find(q=>q.id===x.target)?.text||'')):'')+row(button('阅读材料','readfile',x.id)+button('下载原件','file',x.id)+(mgr&&x.owner==='经理'?button(x.sent?'停止共享':'发给项目方',x.sent?'withdrawDocument':'sendDocument',x.id):'')+(mgr&&['验证报告','技术报告','市场报告'].includes(x.type)?'<button type="button" onclick="center.reportFromDoc('+x.id+')">提取'+x.type+'草稿</button>':'')+(mgr&&selectedPool()&&!selectedBoard()?'<button onclick="center.merge('+x.id+')" type="button">归入初筛复核</button>':'')+(mgr?button(x.type==='合同'?'提取合同条款':'本机核对','doc',x.id,'primary'):''))+
  (mgr?details('解析文字与文件指纹',small('SHA-256　'+x.sha)+pre(x.text))+proofCheck(x):''),
- '尚未收件。')+(mgr?note('解析文本由提交端提供，请最终复核原件。模型读取至多 40 个片段、约 3400 字，可能遗漏条款。这里不办理电子签约或专利权属认证。'):'')))
+ '尚未收件。')+(mgr?note('解析文本由提交端提供，请最终复核原件。模型读取至多 40 个片段、约 3400 字，可能遗漏条款。这里不办理电子签约或专利权属认证。'):''))+'</div>')
 }
 
 
@@ -218,6 +240,17 @@ document.addEventListener('click',ev=>{
  if(k==='reload'){if(dirty&&!confirm('刷新会丢弃尚未提交的内容，继续吗？'))return;if(el('reader').open)el('reader').close();await load();toast('已刷新');return}
  if(k==='topic'){topic=+v;source=null;render();return}
  if(k==='votes')return download(s.pid+'-本轮模拟选票.json',new Blob([JSON.stringify(s.ballots,null,2)],{type:'application/json'}))
+ if(k==='replyRequest'){
+  const f=el('suite').querySelector('form[data-kind="upload"]')
+  if(!f?.elements.target||!s.requests.some(x=>!x.closed&&x.id===Number(v)))return toast('请刷新收件，检查补件要求。')
+  if(f.elements.file.files.length&&f.elements.target.value!==v&&!confirm('要把已选文件关联到这条要求吗？'))return
+  f.elements.target.value=v
+  f.elements.target.dispatchEvent(new Event('input',{bubbles:true}))
+  f.scrollIntoView({block:'center'})
+  f.elements.type.focus({preventScroll:true})
+  toast('已关联补件通知，请核对文件类别后上传。')
+  return
+ }
  if(k==='sendDocument'||k==='withdrawDocument'){
   const doc=s.docs.find(x=>x.id===+v)
   if(!doc||!confirm(k==='sendDocument'?'确认向 '+s.pid+' 项目方开放完整文件《'+doc.name+'》？':'停止共享后，项目方不能再从平台下载本文件。已下载的副本无法撤回。'))return
@@ -245,6 +278,8 @@ document.addEventListener('submit',ev=>{
  ev.preventDefault()
  const f=ev.target,v=Object.fromEntries(new FormData(f)),action=f.dataset.kind
  perform(async()=>{
+  if(action==='delegate'&&v.to==='项目方'&&!confirm('向 '+s.project+' 的项目方发送这条补件通知？'))return
+  if(action==='respond'&&v.outcome==='已完成'&&!confirm('确认本次补件已收齐并完成核对？'))return
   if(action==='stageCheck'&&v.verdict==='已闭环'&&!confirm('确认复核达标并闭环？关联的项目方整改通知将同步标为已处理。'))return
   if(action==='gate'&&s.gate&&!confirm('开启新轮次会让旧入口失效，原记录留档。确认重新送评吗？'))return
   if(action==='upload'){
@@ -265,7 +300,7 @@ document.addEventListener('submit',ev=>{
    if(v.mode==='score'&&!s.eligible)throw Error('请先复核资格。')
   }
   await api('/action',{...v,doc:v.doc?Number(v.doc):undefined,action,topic,round:s.round,declare:checked,approved:checked,checked,vals:action==='vote'?s.dims.map((_,i)=>Number(v['v'+i])):[]})
-  await load();toast(action==='gate'?'已为本项目生成三位评审的专属入口':action==='upload'?(s.role==='申请'?'已交至项目经理工作台':v.sendNow==='on'?'已发送至项目方工作台':'已登记，仅中心留档'):action==='stageRequest'?'已发送至项目方工作台':'已记录在本项目')
+  await load();toast(action==='delegate'?'已发送至本项目的项目方工作台':action==='respond'?'已确认收件，补件通知已处理':action==='gate'?'已为本项目生成三位评审的专属入口':action==='upload'?(s.role==='申请'?'已交至项目经理工作台':v.sendNow==='on'?'已发送至项目方工作台':'已登记，仅中心留档'):action==='stageRequest'?'已发送至项目方工作台':'已记录在本项目')
  })
 })
 

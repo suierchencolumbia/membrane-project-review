@@ -34,12 +34,21 @@ function drawSide(key){
  el('context').innerHTML=(inDemo()?'<div class="practicebar"><b>独立演练区</b><span>这里的项目不计入中心台账</span><button onclick="leavePractice()">返回中心工作台 →</button></div>':'')+(scoped&&scopeId?scopeBar(key):'')+
  ([7,18].includes(key)?`<div class="c-subnav">${btn('资料全库','go(18)',key===18?'on':'')}${btn('共享知识库','toolPage(1)',key===7?'on':'')}</div>`:'')
 }
-async function roleMenu(only=''){
- const saved=scopeId;await saveQueue;if(!saved||scopeId!==saved)return;let links;try{links=await suiteAPI.api('/roles',null,saved)}catch(err){toast(err.message);return}
- if(!saved||saved!==scopeId)return
+let inviteRequest=0
+async function roleMenu(only='',saved=scopeId){
+ const seq=++inviteRequest,nav=navigation
+ const valid=()=>seq===inviteRequest&&nav===navigation&&saved&&center.allowed(saved)&&(only==='申请'||saved===scopeId)
+ await saveQueue
+ if(!valid())return
+ let links
+ try{links=await suiteAPI.api('/roles',null,saved)}catch(err){if(valid())toast(err.message);return}
+ if(!valid())return
+ const project=db.board.find(p=>p.id===saved)||db.pool.find(p=>p.id===saved)
+ if(!project)return
  const rows=links.filter(x=>only==='review'?x.round:only?only===x.role:true)
- modal((only==='review'?'三方评审登录 · ':only==='申请'?'项目方登录 · ':'项目角色 · ')+e(activeProject().name),small(e(scopeId)+'　·　仅向对应人员单独提供。入口将在本次服务周期内失效，最长 12 小时。')+
- rows.map(({role,name,url,round})=>`<div class="c-share"><a class="rolelink" target="_blank" rel="noopener noreferrer" href="${safe(url)}"><b>${round?e(role)+'评审登录':e(name)}　↗</b><div>${round?'仅本轮 '+round+' · 查看所选材料，独立提交'+role+'意见':role==='申请'?'接收中心文件、主动交材料、响应补件与整改':'只读本项目限时开放的摘要'}</div></a><button type="button" onclick="center.copy(this)">复制入口</button></div>`).join('')+
+ modal((only==='review'?'三方评审登录 · ':only==='申请'?'项目方登录 · ':'项目角色 · ')+e(project.name),small(e(saved)+'　·　仅向对应人员单独提供。入口将在本次服务周期内失效，最长 12 小时。')+
+ rows.map(({role,name,url,round})=>`<div class="c-share"><a class="rolelink" target="_blank" rel="noopener noreferrer" href="${safe(url)}"><b>${round?e(role)+'评审登录':role==='申请'?'打开项目方工作台':e(name)}　↗</b><div>${round?'仅本轮 '+round+' · 查看所选材料，独立提交'+role+'意见':role==='申请'?'接收中心文件、主动交材料、响应补件与整改':'只读本项目限时开放的摘要'}</div></a><button type="button" onclick="center.copy(this)">复制入口</button></div>`).join('')+
+ (only==='申请'?'<p>把入口复制给本项目的联系人。对方可以直接打开，也可以在首页选「项目方」后粘贴链接。</p>'+btn('去补件收发',`box.close();chooseProject(${JSON.stringify(saved)},8)`):'')+
  (!links.some(x=>x.round)&&(!only||only==='review')?roles.map((n,i)=>'<div class="c-share"><b>'+n+'评审</b><span>'+['样品与工艺','市场与客户','资金与权属'][i]+' · 待送评</span></div>').join('')+info('选定本项目可见材料并确认送评后，系统生成三个独立登录链接。未通过资格复核时可先会阅材料。')+prime('选择材料并送评','box.close();toolPage(3)'):''))
 }
 async function toolPage(i){
@@ -91,4 +100,3 @@ async function startDesk(){
 
 }
 startDesk().catch(err=>{mainMode(true);if(!sessionStorage.getItem('access')||/权限|启动|入口|轮次/.test(err.message))extrasUI.access();else el('app').textContent=err.message})
-

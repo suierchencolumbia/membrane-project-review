@@ -157,3 +157,25 @@ body.c12{--rail:0px;--gutter:clamp(22px,3.5vw,86px);--mut:#59718b;--blue:#075bc9
 .vr-part:has(input[type=checkbox]:not(:checked)){background:#f6f8fb}
 @media(max-width:760px){.ms .ms-grid,.ms .ms-roles{grid-template-columns:1fr;gap:0}.welcome-form{padding:28px 18px}.ms-line{grid-template-columns:1fr;gap:3px}.ms .ms-panel{padding:14px}}
 @media print{.ms-print .ms-line{display:grid;grid-template-columns:24% 1fr;border-bottom:1px solid #ccd9ec;font-size:10pt;line-height:1.5;break-inside:avoid;padding:5px 0}.ms-print p{margin-top:24px}.ms-print{overflow:visible!important;height:auto!important}}
+
+/* Project list and material exchange */
+.c-tr.c-plan-end{border-top:2px solid #d0deef}
+.c-ops.c-project-ops{display:grid;grid-template-columns:auto auto;gap:4px 8px;align-items:center;justify-content:start}
+.c-project-ops button{font-size:14px;padding:7px 9px;min-width:0;white-space:nowrap}
+.c-project-ops button.link{padding:4px;font-size:13px;text-align:center}
+.c-table .c-returned{padding:3px 0;font-size:13px}
+@media(min-width:901px){
+ .c-table .c-tr{grid-template-columns:1.2fr 1.35fr .9fr minmax(200px,.8fr)}
+ .c-table.chief .c-tr{grid-template-columns:1.22fr 1.28fr .9fr .94fr minmax(200px,.85fr)}
+ .c-tr>div{min-width:0;overflow-wrap:anywhere}
+}
+@media(min-width:561px) and (max-width:900px){.c-project-ops{grid-column:1/-1}.c-ops.c-project-ops{grid-template-columns:repeat(4,auto)}}
+#suite .mx-stack{display:grid;gap:16px;align-content:start;min-width:0}
+#suite .mx-stack section{margin:0;min-width:0}
+#suite .mx-request{margin:12px 0;padding:14px;border:1px solid #d5e3f3;border-radius:12px;background:#f7faff}
+#suite .mx-request p{white-space:pre-wrap;overflow-wrap:anywhere;color:#14355b;margin:10px 0}
+#suite .mx-request button{overflow-wrap:anywhere;white-space:normal;text-align:left}
+#suite .mx-request summary,#suite .mx-compose summary{color:#1456b1;cursor:pointer}
+#suite .mx-compose textarea{min-height:72px}
+#suite .mx-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:550px){#suite .mx-fields{grid-template-columns:1fr}}

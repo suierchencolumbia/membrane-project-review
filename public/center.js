@@ -41,8 +41,9 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
  const sched=p=>p.m?stages[stage(p.m)]+' · '+(p.gate&&p.gate!=='无'?'技术 '+p.gate:'业务 M'+p.m):'申报初筛 · '+trackName(p)
  const taskText=p=>p.m?p.task:p.final?.task||p.summary||p.task||'核对申报主体与材料'
  const highlighted=p=>!lead&&latest(p)?'主任已答复 · '+latest(p).reply.reason:infoOf(p).submitted?.length===3&&!p.m&&!p.votes?.length&&!p.final?'三方已交，待查看':infoOf(p).drafts?infoOf(p).drafts+' 份草稿待确认':infoOf(p).latest?.next||taskText(p)
- const cmp=(a,b)=> (lead?Number(openReq(b))-Number(openReq(a)):0)|| (a.m?rank(a):2)-(b.m?rank(b):2)||(b.m?lamp(b).days:0)-(a.m?lamp(a).days:0)
- const labelDate=p=>p.m?`${chip((p.flag==='卡点未解'||p.flag==='拟中止'?p.flag+' · ':'')+lag(p),lamp(p).tone)}<small>原定 ${yearDate(p.baseline||p.plan)}　${p.real?'实际':'预计'} ${yearDate(p.real||p.forecast)}</small>`:chip(p.final?stateWord(p):'未列计划',p.final?tone(p):'gray')+`<small>${e(p.final?.date||'仅初筛阶段')}</small>`
+ const unplanned=p=>!p.m&&!p.final
+ const cmp=(a,b)=> Number(unplanned(a))-Number(unplanned(b))||(lead?Number(openReq(b))-Number(openReq(a)):0)||Number(!!b.m)-Number(!!a.m)||(a.m?rank(a):2)-(b.m?rank(b):2)||(b.m?lamp(b).days:0)-(a.m?lamp(a).days:0)
+ const labelDate=p=>p.m?`${chip((p.flag==='卡点未解'||p.flag==='拟中止'?p.flag+' · ':'')+lag(p),lamp(p).tone)}<small>原定 ${yearDate(p.baseline||p.plan)}　${p.real?'实际':'预计'} ${yearDate(p.real||p.forecast)}</small>`:chip(unplanned(p)?'未列计划':stateWord(p),p.final?tone(p):'gray')+`<small>${e(p.final?.date||'仅初筛阶段')}</small>`
  const action=(label,call,cl='')=>`<button type="button" class="${cl}" onclick="${e(call)}">${label}</button>`
  const call=(method,...args)=>'center.'+method+'('+args.map(v=>JSON.stringify(v)).join(',')+')'
  const to=(p,k)=>`chooseProject(${JSON.stringify(p.id)},${k})`
@@ -125,7 +126,7 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
   const all=list()
   if(lead)return all.filter(x=>(!chosen||owner(x)===chosen)&&(!only||openReq(x))&&(!segment||(segment==='待分配'?!owner(x):segment==='在库验证'?x.m:!x.m))&&match(x,keyword)).sort(cmp)
   if(channel==='全部项目'&&inDemo())return all.filter(x=>match(x,keyword)).sort(cmp)
-  if(channel==='待分配')return all.filter(x=>!owner(x)&&match(x,keyword))
+  if(channel==='待分配')return all.filter(x=>!owner(x)&&match(x,keyword)).sort(cmp)
   const my=all.filter(x=>owner(x)===me()&&me())
   return my.filter(x=>match(x,keyword)).sort(cmp)
  }
@@ -150,7 +151,7 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
  }
  function grid(){
   const arr=projected(),rows=arr.slice(pageNo*20,(pageNo+1)*20)
-  const html=rows.map(p=>{
+  const html=rows.map((p,i)=>{
    const r=infoOf(p),last=latest(p)
    let route=p.m?12:5,button=p.m?'记跟进':'办理初筛'
    if(!owner(p)&&!(channel==='我的项目'&&!lead)){button='分配跟进人';route=-1}
@@ -158,11 +159,15 @@ const art='<svg class="film" viewBox="0 0 380 145" preserveAspectRatio="xMaxYMid
    else if(lead&&owner(p)){button='查看进展';route=16}
    else if(!p.m&&r.round&&!p.final){button='查看回票';route=9}
    const extra=(p.m||owner(p)?'':`<span class="c-pending">未分配${channel==='我的项目'&&!lead?' · 建议认领':''}</span>`)
-   return `<div class="c-tr"><div>${action(`<em>${e(short(p.id))}</em>${e(p.name)}`,to(p,p.m?16:5),'c-project')}<small>${lead&&owner(p)?e(owner(p))+'　·　':''}${e(sched(p))}</small>${extra}</div>
-    <div><b>${e(lead?p.progress||(p.m?p.job:stateWord(p)):p.job||p.org)}</b><small>${e(highlighted(p))}</small>${r.docs?.length?action('已登记 '+r.docs.length+' 份材料',to(p,8),'link'):''}</div>
+   const waiting=pending(p).filter(x=>x.to==='项目方'),returned=waiting.filter(x=>x.received).length
+   const status=[returned?returned+' 项已回传，待核对':'',waiting.length>returned?(waiting.length-returned)+' 项待补交':''].filter(Boolean).join(' · ')
+   const firstUnplanned=unplanned(p)&&i>0&&!unplanned(rows[i-1])
+   return `<div class="c-tr${firstUnplanned?' c-plan-end':''}" data-project="${e(p.id)}"><div>${action(`<em>${e(short(p.id))}</em>${e(p.name)}`,to(p,p.m?16:5),'c-project')}<small>${lead&&owner(p)?e(owner(p))+'　·　':''}${e(sched(p))}</small>${extra}</div>
+    <div><b>${e(lead?p.progress||(p.m?p.job:stateWord(p)):p.job||p.org)}</b><small>${e(highlighted(p))}</small>${status?action(status,to(p,8),'link c-returned'):r.docs?.length?small('已登记 '+r.docs.length+' 份材料'):''}</div>
     <div>${labelDate(p)}</div>`+
     (lead?`<div>${openReq(p)?chip(nudge(p),'gold')+`<small>${e(requests(p)[0]?.text||need(p))}</small>`:last?chip(last.reply.outcome,'green')+small(e(last.reply.reason)):small('暂无请求')}</div>`:'')+
-    `<div class="c-ops">${action(button,route<0?call('assign',p.id):to(p,route),'c-outline')}${action(lead?'项目档案':route===16?'材料与依据':'进展与事项',to(p,lead?5:route===16?3:16),'link')}</div></div>`
+    `<div class="c-ops c-project-ops">${action(button,route<0?call('assign',p.id):to(p,route),'c-outline')}${action('补件收发',to(p,8),'c-outline')}
+     ${action(lead?'项目档案':route===16?'材料与依据':'进展与事项',to(p,lead?5:route===16?3:16),'link')}${action('项目方登录',`roleMenu('申请',${JSON.stringify(p.id)})`,'link')}</div></div>`
   }).join('')
   return `<div class="c-table ${lead?'chief':''}"><div class="c-tr c-th"><div>项目与阶段</div><div>${lead?'进展与下一步':'今天要做什么'}</div><div>对照原计划</div>${lead?'<div>需要协调</div>':''}<div>操作</div></div>${html||'<p class="c-empty">当前范围没有匹配的项目，试试其他筛选条件。</p>'}</div>`+
    (arr.length>20?row((pageNo?btn('上一页','center.step(-1)'):'')+small(`第 ${pageNo+1} 页 · 共 ${arr.length} 项`)+(arr.length>(pageNo+1)*20?btn('下一页','center.step(1)'):'')):'')
